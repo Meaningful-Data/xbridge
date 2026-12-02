@@ -113,6 +113,13 @@ For programmatic use, import and use the Python API:
 What's New
 ==========
 
+**Version 2.4.0rc2**
+
+* **Open key values checked against the taxonomy**: **CSV-062** (ERROR) now checks every open key cell against the allowed values (``AllowedValue``) of its table, in datapoints tables (e.g. ``SCI`` in IRRBB J_01.00) and in the key columns of headers tables (e.g. ``TIC`` in DORA B_07.01). A value without prefix is matched by localname, and typed open keys are not checked. **XML-072** (ERROR) checks open key members against the allowed values of every table that uses the open key
+* The bundled modules are regenerated from the same EBA 4.4 (phase 1) Full taxonomy as 2.3.0; the only change is the new ``open_keys_allowed_values`` field of the tables
+* An instance that passed validation in 2.4.0rc1 can now fail if an open key holds a value that is not allowed for its table
+* Includes the 2.3.1 fixes: xBRL-CSV packages with a UTF-8 BOM in ``reports/report.json`` (#133) and certifi 2026.11.20 (#132)
+
 **Version 2.4.0rc1**
 
 * **Fact values validated against the concept's data type**: new rules **XML-073** and **CSV-063** (ERROR) check that every fact value is valid for the XBRL item type of its metric: a decimal number for monetary, percent and decimal items, an integer, ``true``/``false``/``1``/``0`` for booleans, a valid ``YYYY-MM-DD`` date, a QName for enumerations, and a non-empty value for ``model:notEmptyStringItemType``. Facts whose concept is not an EBA metric are not checked

@@ -8,8 +8,13 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 
 ## [Unreleased]
 
+## [2.4.0rc2] - 2026-12-02
+
 ### Changed
 - **Open key values checked against the taxonomy allowed values**: the module tables now keep the `AllowedValue` members of their enumerated open keys (`Table.open_keys_allowed_values`, serialized as `open_keys_allowed_values`; typed open keys have none). CSV-062 checks each open key cell against the allowed members of its table, in datapoints tables (e.g. `SCI` in IRRBB J_01.00) and in the key columns of headers tables (e.g. `c0040`/`TIC` in DORA B_07.01); a value without prefix is matched by localname. This check runs even when `report.json` declares no `namespaces` (the prefixes come from the taxonomy), whereas the rest of CSV-060..CSV-062 still needs them. XML-072 checks open key members against the union of the allowed members of every table that uses the open key, and still skips open keys that some table leaves unrestricted. Modules without this field (generated before this change) keep the previous behaviour. The bundled modules are regenerated from the same EBA 4.4 (phase 1) Full taxonomy as 2.3.0, so the only change in them is the new field (281 modules, 1554 tables).
+
+### Fixed
+- Includes the fixes released in 2.3.1: xBRL-CSV packages whose `reports/report.json` starts with a UTF-8 BOM are read correctly (#133), and certifi is bumped to 2026.11.20 in the lock file (#132).
 
 ## [2.4.0rc1] - 2026-11-18
 
@@ -244,7 +249,8 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 ### Added
 - Initial pre-release version
 
-[Unreleased]: https://github.com/Meaningful-Data/xbridge/compare/v2.4.0rc1...HEAD
+[Unreleased]: https://github.com/Meaningful-Data/xbridge/compare/v2.4.0rc2...HEAD
+[2.4.0rc2]: https://github.com/Meaningful-Data/xbridge/compare/v2.4.0rc1...v2.4.0rc2
 [2.4.0rc1]: https://github.com/Meaningful-Data/xbridge/compare/v2.3.0...v2.4.0rc1
 [2.3.1]: https://github.com/Meaningful-Data/xbridge/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/Meaningful-Data/xbridge/compare/v2.2.1...v2.3.0
