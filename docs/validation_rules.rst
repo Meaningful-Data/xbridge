@@ -166,7 +166,7 @@ Structural and compliance checks on xBRL-XML instances.
 
    XML-070|ERROR|No|--|All fact element names (concepts) MUST be defined in the taxonomy for the referenced entry point.
    XML-071|ERROR|No|--|All explicit dimension QNames used in contexts MUST be defined as dimensions in the taxonomy.
-   XML-072|ERROR|No|--|All dimension member values MUST be valid members for their respective dimension as defined in the taxonomy.
+   XML-072|ERROR|No|--|All dimension member values MUST be valid members for their respective dimension as defined in the taxonomy. Open key dimensions are checked against the allowed values (``AllowedValue``) of the tables that use them; contexts are not matched to a single table, so any value allowed in any of those tables is accepted. Open keys left unrestricted by any table are not checked.
    XML-073|ERROR|No|--|Fact values MUST be valid for the data type of their concept (e.g. a decimal number for monetary, percent and decimal items, an integer, ``true``/``false``/``1``/``0`` for booleans, a valid ``YYYY-MM-DD`` date, a QName for enumerations, a non-empty value for ``model:notEmptyStringItemType``).
    XML-074|ERROR|No|--|Enumeration fact values MUST be allowed values for their concept. Facts are not matched to a single datapoint, so any value allowed for the concept in the module is accepted.
 
@@ -366,7 +366,7 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
 
    CSV-060|ERROR|No|--|No|All metric references in data tables MUST be defined in the taxonomy for the referenced entry point.
    CSV-061|ERROR|No|--|No|All dimension columns MUST correspond to dimensions defined in the taxonomy.
-   CSV-062|ERROR|No|--|No|All dimension member values MUST be valid members for their respective dimension as defined in the taxonomy.
+   CSV-062|ERROR|No|--|No|All dimension member values MUST be valid members for their respective dimension as defined in the taxonomy. Open key columns are checked against the allowed values (``AllowedValue``) of their table, in datapoints and headers tables; a value without prefix is matched by localname. Typed open keys are not checked.
    CSV-063|ERROR|No|--|No|Fact values MUST be valid for the data type of their concept (CSV equivalent of XML-073).
    CSV-064|ERROR|No|--|No|Enumeration fact values MUST be allowed values for their datapoint (CSV equivalent of XML-074; checked per datapoint in datapoints-architecture tables).
 

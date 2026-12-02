@@ -3,6 +3,8 @@
 CSV-060: All metric references MUST be defined in the taxonomy.
 CSV-061: All dimension columns MUST correspond to taxonomy dimensions.
 CSV-062: All dimension member values MUST be valid for their dimension.
+         Open key columns are checked against the allowed members of the
+         table (``Table.open_keys_allowed_values``) when the module lists them.
 
 These are the CSV equivalents of XML-070, XML-071, XML-072.
 Taxonomy data is extracted once from the Module (shared with xml_taxonomy)
@@ -12,7 +14,7 @@ and the report.json namespace map is used for QName resolution.
 from __future__ import annotations
 
 import csv
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple
 
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
@@ -26,8 +28,11 @@ from xbridge.validation.rules.csv_data_tables import (
 )
 from xbridge.validation.rules.xml_taxonomy import (
     _get_taxonomy,
+    _is_allowed_member,
+    _resolve_allowed_values,
     _resolve_qname,
     _TaxonomyData,
+    _UriLn,
 )
 
 # ---------------------------------------------------------------------------
@@ -332,16 +337,17 @@ def _check_dim_cols_headers(
 
 @rule_impl("CSV-062")
 def check_valid_dimension_members(ctx: ValidationContext) -> None:
-    """All dimension member values MUST be valid for their dimension."""
-    taxonomy = _get_csv_taxonomy(ctx)
-    if taxonomy is None:
-        return
+    """All dimension member values MUST be valid for their dimension.
 
+    Open keys with allowed members are checked even when report.json
+    declares no namespaces (the usual case: the prefixes are defined by
+    the extended taxonomy).  The other checks need the namespace map.
+    """
+    if ctx.module is None:
+        return
     nsmap = _get_nsmap(ctx)
-    if nsmap is None:
-        return
-
-    var_lookup = build_variable_lookup(ctx)
+    taxonomy = _get_csv_taxonomy(ctx) if nsmap is not None else None
+    var_lookup = build_variable_lookup(ctx) if taxonomy is not None else {}
 
     for entry, raw in _iter_data_tables(ctx):
         text = _decode_utf8(raw)
@@ -358,11 +364,15 @@ def check_valid_dimension_members(ctx: ValidationContext) -> None:
             continue
 
         if table.architecture == "datapoints":
-            _check_members_datapoints(
-                ctx, entry, name, text, header, table, taxonomy, nsmap, var_lookup
-            )
+            _check_open_keys_datapoints(ctx, entry, name, text, header, table, nsmap)
+            if taxonomy is not None and nsmap is not None:
+                _check_members_datapoints(
+                    ctx, entry, name, text, header, table, taxonomy, nsmap, var_lookup
+                )
         elif table.architecture == "headers":
-            _check_members_headers(ctx, entry, name, table, taxonomy, nsmap)
+            _check_open_keys_headers(ctx, entry, name, text, header, table, nsmap)
+            if taxonomy is not None and nsmap is not None:
+                _check_members_headers(ctx, entry, name, table, taxonomy, nsmap)
 
 
 def _check_members_datapoints(
@@ -386,10 +396,16 @@ def _check_members_datapoints(
     if not dim_col_indices:
         return
 
-    # For each dimension, check if members are enumerated.
+    # Open keys with allowed members for this table are checked by
+    # _check_open_keys_datapoints.
+    table_allowed = getattr(table, "open_keys_allowed_values", None) or {}
+
+    # For each other dimension, check if members are enumerated.
     # Open key dimensions with no enumerated members are skipped.
     checkable_dims: List[Tuple[int, str]] = []
     for idx, dim_ln in dim_col_indices:
+        if table_allowed.get(dim_ln):
+            continue
         if dim_ln in taxonomy.open_key_localnames and dim_ln not in taxonomy.dim_members:
             continue
         checkable_dims.append((idx, dim_ln))
@@ -450,6 +466,131 @@ def _check_members_datapoints(
                             ),
                         },
                     )
+
+
+class _AllowedMembers:
+    """Allowed members of one open key column.
+
+    In xBRL-CSV the prefixes come from the extended taxonomy, which is
+    also where the ``AllowedValue`` QNames come from, so a value is first
+    matched literally.  When report.json declares namespaces, a value
+    using another prefix for the same namespace is matched by
+    *(namespace, localname)*.  A value without prefix is matched by
+    localname.
+    """
+
+    __slots__ = ("qnames", "localnames", "members", "unresolved")
+
+    def __init__(self, allowed: List[str], nsmap: Optional[Dict[Optional[str], str]]) -> None:
+        self.qnames: FrozenSet[str] = frozenset(allowed)
+        self.localnames: FrozenSet[str] = frozenset(value.split(":", 1)[-1] for value in allowed)
+        self.members: FrozenSet[_UriLn] = frozenset()
+        self.unresolved: FrozenSet[str] = frozenset()
+        if nsmap:
+            self.members, self.unresolved = _resolve_allowed_values(allowed, nsmap)
+
+    def accepts(self, cell: str, nsmap: Optional[Dict[Optional[str], str]]) -> bool:
+        if cell in self.qnames:
+            return True
+        if ":" not in cell:
+            # Bare value (no prefix) — check by localname only.
+            return cell in self.localnames
+        if not nsmap:
+            return False
+        return _is_allowed_member(cell, nsmap, self.members, self.unresolved)
+
+
+def _check_open_keys_datapoints(
+    ctx: ValidationContext,
+    entry: str,
+    name: str,
+    text: str,
+    header: List[str],
+    table: Any,
+    nsmap: Optional[Dict[Optional[str], str]],
+) -> None:
+    """Check open key cells of a datapoints-architecture table."""
+    table_allowed = getattr(table, "open_keys_allowed_values", None) or {}
+    if not table_allowed:
+        return
+
+    open_key_dims: List[Tuple[int, str, _AllowedMembers]] = []
+    for i, h in enumerate(header):
+        allowed = table_allowed.get(h)
+        if allowed and h not in _STANDARD_COLS:
+            open_key_dims.append((i, h, _AllowedMembers(allowed, nsmap)))
+
+    if open_key_dims:
+        _check_open_key_cells(ctx, entry, name, text, open_key_dims, nsmap)
+
+
+def _check_open_key_cells(
+    ctx: ValidationContext,
+    entry: str,
+    name: str,
+    text: str,
+    open_key_dims: List[Tuple[int, str, _AllowedMembers]],
+    nsmap: Optional[Dict[Optional[str], str]],
+) -> None:
+    """Check open key cells against the allowed members of the table.
+
+    Each invalid (dimension, value) pair is reported once per file.
+    """
+    lines = text.splitlines()
+    reader = csv.reader(lines[1:])
+    reported: Set[Tuple[str, str]] = set()
+
+    for row_num, row in enumerate(reader, start=2):
+        if not any(row):
+            continue
+        for col_idx, dim_ln, allowed in open_key_dims:
+            if col_idx >= len(row):
+                continue
+            cell = row[col_idx].strip()
+            if not cell:
+                continue
+            pair = (dim_ln, cell)
+            if pair in reported or allowed.accepts(cell, nsmap):
+                continue
+            reported.add(pair)
+            ctx.add_finding(
+                location=entry,
+                context={
+                    "detail": (
+                        f"{name} row {row_num}: member '{cell}' "
+                        f"is not an allowed value for open key '{dim_ln}'"
+                    ),
+                },
+            )
+
+
+def _check_open_keys_headers(
+    ctx: ValidationContext,
+    entry: str,
+    name: str,
+    text: str,
+    header: List[str],
+    table: Any,
+    nsmap: Optional[Dict[Optional[str], str]],
+) -> None:
+    """Check open key cells in a headers-architecture table.
+
+    Open key ``dim`` is stored in column ``c<ref>`` (``open_keys_mapping``).
+    """
+    table_allowed = getattr(table, "open_keys_allowed_values", None) or {}
+    if not table_allowed:
+        return
+
+    open_key_dims: List[Tuple[int, str, _AllowedMembers]] = []
+    for dim_ln, ref in table._open_keys_mapping.items():
+        allowed = table_allowed.get(dim_ln)
+        col_name = f"c{ref}"
+        if not allowed or col_name not in header:
+            continue
+        open_key_dims.append((header.index(col_name), dim_ln, _AllowedMembers(allowed, nsmap)))
+
+    if open_key_dims:
+        _check_open_key_cells(ctx, entry, name, text, open_key_dims, nsmap)
 
 
 def _check_members_headers(

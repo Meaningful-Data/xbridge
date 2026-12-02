@@ -1,5 +1,8 @@
 """XML-070..XML-072: Taxonomy conformance checks.
 
+XML-072 also checks the members of open key dimensions when the module
+lists their allowed members (``Table.open_keys_allowed_values``).
+
 Uses ``ctx.xml_root`` and ``ctx.module`` (the pre-loaded Module).
 Taxonomy data is extracted **once** from the module and cached.
 The XML is scanned **once** for fact concepts and explicit dimension
@@ -9,7 +12,7 @@ share the work.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, FrozenSet, Iterable, List, Optional, Tuple
 
 from lxml import etree
 
@@ -43,6 +46,13 @@ class _TaxonomyData:
     Dimension keys are matched by **localname only** because
     ``Variable.from_dict`` strips namespace prefixes from dimension
     keys during deserialization (e.g. ``eba_dim:BAS`` → ``BAS``).
+
+    ``open_key_members`` holds, for each open key dimension whose members
+    are enumerated (``AllowedValue``) in **every** table of the module
+    where it appears, the union of those members plus the members used by
+    fixed dimensions.  Open keys missing from it are not checked.
+    ``open_key_unresolved`` holds the localnames of allowed members whose
+    prefix could not be resolved with the instance namespace map.
     """
 
     __slots__ = (
@@ -50,6 +60,8 @@ class _TaxonomyData:
         "valid_dim_localnames",
         "dim_members",
         "open_key_localnames",
+        "open_key_members",
+        "open_key_unresolved",
     )
 
     def __init__(
@@ -58,11 +70,15 @@ class _TaxonomyData:
         valid_dim_localnames: FrozenSet[str],
         dim_members: Dict[str, FrozenSet[_UriLn]],
         open_key_localnames: FrozenSet[str],
+        open_key_members: Optional[Dict[str, FrozenSet[_UriLn]]] = None,
+        open_key_unresolved: Optional[Dict[str, FrozenSet[str]]] = None,
     ) -> None:
         self.valid_concepts = valid_concepts
         self.valid_dim_localnames = valid_dim_localnames
         self.dim_members = dim_members
         self.open_key_localnames = open_key_localnames
+        self.open_key_members = open_key_members if open_key_members else {}
+        self.open_key_unresolved = open_key_unresolved if open_key_unresolved else {}
 
 
 def _resolve_qname(qname: str, nsmap: Dict[Optional[str], str]) -> Optional[_UriLn]:
@@ -80,6 +96,41 @@ def _resolve_qname(qname: str, nsmap: Dict[Optional[str], str]) -> Optional[_Uri
     return (uri, qname[colon + 1 :])
 
 
+def _resolve_allowed_values(
+    allowed: Iterable[str], nsmap: Dict[Optional[str], str]
+) -> Tuple[FrozenSet[_UriLn], FrozenSet[str]]:
+    """Resolve the ``AllowedValue`` QNames of an open key.
+
+    Returns the resolved *(uri, localname)* pairs and the localnames of
+    the values whose prefix is not declared in *nsmap*.
+    """
+    resolved: set[_UriLn] = set()
+    unresolved: set[str] = set()
+    for value in allowed:
+        pair = _resolve_qname(value, nsmap)
+        if pair is not None:
+            resolved.add(pair)
+        else:
+            unresolved.add(value.split(":", 1)[-1])
+    return frozenset(resolved), frozenset(unresolved)
+
+
+def _is_allowed_member(
+    value: str,
+    nsmap: Dict[Optional[str], str],
+    members: FrozenSet[_UriLn],
+    unresolved_localnames: FrozenSet[str],
+) -> bool:
+    """Whether the member QName *value* is one of the allowed members.
+
+    Allowed members that could not be resolved are matched by localname.
+    """
+    resolved = _resolve_qname(value, nsmap)
+    if resolved is not None and resolved in members:
+        return True
+    return bool(unresolved_localnames) and value.split(":", 1)[-1] in unresolved_localnames
+
+
 def _extract_taxonomy(module: Module, nsmap: Dict[Optional[str], str]) -> _TaxonomyData:
     """Build lookup sets from *module*, resolving QNames via *nsmap*.
 
@@ -93,11 +144,21 @@ def _extract_taxonomy(module: Module, nsmap: Dict[Optional[str], str]) -> _Taxon
     dim_localnames: set[str] = set()
     dim_members: Dict[str, set[_UriLn]] = {}
     open_keys: set[str] = set()
+    # Allowed members of enumerated open keys, and open keys that appear
+    # in at least one table without a list of allowed members.
+    open_key_allowed: Dict[str, set[str]] = {}
+    unrestricted_open_keys: set[str] = set()
 
     for table in module.tables:
         # Collect open keys.
+        table_allowed = getattr(table, "open_keys_allowed_values", None) or {}
         for ok in table.open_keys:
             open_keys.add(ok)
+            allowed = table_allowed.get(ok)
+            if allowed:
+                open_key_allowed.setdefault(ok, set()).update(allowed)
+            else:
+                unrestricted_open_keys.add(ok)
 
         # "datapoints" architecture — variables list.
         for var in table.variables:
@@ -110,16 +171,30 @@ def _extract_taxonomy(module: Module, nsmap: Dict[Optional[str], str]) -> _Taxon
                 if isinstance(col_dims, dict):
                     _collect_dims(col_dims, nsmap, concepts, dim_localnames, dim_members)
 
-    # Open key dimensions are valid dimensions but their members are not
-    # enumerated in the module.  They are already bare localnames.
+    # Open key dimensions are valid dimensions.  They are already bare
+    # localnames.
     for ok in open_keys:
         dim_localnames.add(ok)
+
+    # Open keys are only checked when every table that uses them restricts
+    # their members.  The members of fixed dimensions are also accepted,
+    # since an XML context cannot be linked to a single table.
+    open_key_members: Dict[str, FrozenSet[_UriLn]] = {}
+    open_key_unresolved: Dict[str, FrozenSet[str]] = {}
+    for ok, allowed in open_key_allowed.items():
+        if ok in unrestricted_open_keys:
+            continue
+        resolved, unresolved = _resolve_allowed_values(allowed, nsmap)
+        open_key_members[ok] = resolved | dim_members.get(ok, set())
+        open_key_unresolved[ok] = unresolved
 
     return _TaxonomyData(
         valid_concepts=frozenset(concepts),
         valid_dim_localnames=frozenset(dim_localnames),
         dim_members={k: frozenset(v) for k, v in dim_members.items()},
         open_key_localnames=frozenset(open_keys),
+        open_key_members=open_key_members,
+        open_key_unresolved=open_key_unresolved,
     )
 
 
@@ -234,12 +309,23 @@ def _scan(root: etree._Element, taxonomy: _TaxonomyData) -> _ScanResult:
             continue  # can't validate member if dimension unknown
 
         # XML-072: is the member valid?
-        # Skip open key dimensions — members are not enumerated.
-        if dim_ln in taxonomy.open_key_localnames:
-            continue
-
         member_text = (em.text or "").strip()
         if not member_text:
+            continue
+
+        # Open key dimensions: check against their allowed members, or
+        # skip them when the members are not enumerated.
+        if dim_ln in taxonomy.open_key_localnames:
+            ok_members = taxonomy.open_key_members.get(dim_ln)
+            if ok_members is None:
+                continue
+            if not _is_allowed_member(
+                member_text,
+                nsmap,
+                ok_members,
+                taxonomy.open_key_unresolved.get(dim_ln, frozenset()),
+            ):
+                r.invalid_members.append((ctx_id, dim_qname, member_text))
             continue
         member_resolved = _resolve_qname(member_text, nsmap)
         valid_members = taxonomy.dim_members.get(dim_ln, frozenset())

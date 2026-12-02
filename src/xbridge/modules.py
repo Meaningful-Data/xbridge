@@ -250,6 +250,10 @@ class Table:
     :param attributes: attributes related to the variables that can be extracted from the table.
 
     :param input_zip_path: Path to the file used as table.
+
+    :param open_keys_allowed_values: Allowed members of each enumerated open key,
+        keyed by the open key name (as in ``open_keys``). Open keys without a
+        restricted list of members (e.g. typed keys) are not included.
     """
 
     def __init__(
@@ -264,6 +268,7 @@ class Table:
         architecture: Optional[str] = None,
         columns: Optional[List[dict[str, Any]]] = None,
         open_keys_mapping: Optional[Dict[str, str]] = None,
+        open_keys_allowed_values: Optional[Dict[str, List[str]]] = None,
     ) -> None:
         self.table_zip_path: Optional[str] = input_zip_path
         self.code: Optional[str] = code
@@ -274,6 +279,9 @@ class Table:
         self._attributes: List[str] = attributes if attributes else []
         self._variable_df: Optional[pd.DataFrame] = None
         self._open_keys_mapping: Dict[str, str] = open_keys_mapping if open_keys_mapping else {}
+        self._open_keys_allowed_values: Dict[str, List[str]] = (
+            open_keys_allowed_values if open_keys_allowed_values else {}
+        )
         self.columns: List[dict[str, Any]] = columns if columns else []
         self.architecture: str = architecture if architecture else "datapoints"
         self.table_setup_json: Dict[str, Any] = {}
@@ -282,6 +290,11 @@ class Table:
     def open_keys(self) -> List[str]:
         """Returns the open keys for the :obj:`table <xbridge.taxonomy.Table>`"""
         return self._open_keys
+
+    @property
+    def open_keys_allowed_values(self) -> Dict[str, List[str]]:
+        """Returns the allowed members of the enumerated open keys of the table"""
+        return self._open_keys_allowed_values
 
     @property
     def variables(self) -> List[Variable]:
@@ -385,21 +398,43 @@ class Table:
         """Extracts the open keys for the :obj:`table <xbridge.taxonomy.Table>`"""
         self._open_keys = []
         self._attributes = []
+        self._open_keys_allowed_values = {}
 
         table_template = self.table_setup_json["tableTemplates"][self.code]
+        columns = table_template.get("columns", {})
 
         if self.architecture == "datapoints":
-            for column_name in table_template.get("columns", []):
+            for column_name in columns:
                 if column_name == "unit":
                     self._attributes.append(column_name)
 
                 elif column_name not in ("datapoint", "factValue"):
                     self._open_keys.append(column_name)
+                    allowed = self._column_allowed_values(columns[column_name])
+                    if allowed:
+                        self._open_keys_allowed_values[column_name] = allowed
         elif self.architecture == "headers":
             for dim_id, column_ref in table_template["dimensions"].items():
                 dim_code = dim_id.split(":")[1]
                 self._open_keys.append(dim_code)
                 self._open_keys_mapping[dim_code] = column_ref[2:]
+                # column_ref is "$c0010": the key column is "c0010".
+                allowed = self._column_allowed_values(columns.get(column_ref[1:]))
+                if allowed:
+                    self._open_keys_allowed_values[dim_code] = allowed
+
+    @staticmethod
+    def _column_allowed_values(column_setup: Any) -> List[str]:
+        """Returns the ``AllowedValue`` members of a table column, if any"""
+        if not isinstance(column_setup, dict):
+            return []
+        documentation = column_setup.get("eba:documentation")
+        if not isinstance(documentation, dict):
+            return []
+        allowed = documentation.get("AllowedValue")
+        if not allowed:
+            return []
+        return list(allowed)
 
     def extract_variables(self) -> None:
         """Extract the :obj:`variable <xbridge.taxonomy.Variable>` for the
@@ -457,6 +492,9 @@ class Table:
         elif self.architecture == "headers":
             result["open_keys_mapping"] = self._open_keys_mapping  # type: ignore[assignment]
             result["columns"] = self.columns  # type: ignore[assignment]
+
+        if self._open_keys_allowed_values:
+            result["open_keys_allowed_values"] = self._open_keys_allowed_values  # type: ignore[assignment]
 
         return result
 

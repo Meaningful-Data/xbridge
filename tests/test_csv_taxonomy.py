@@ -276,3 +276,125 @@ class TestCSV062ValidDimensionMembers:
         )
         findings = _findings_for(_write_and_validate(data), "CSV-062")
         assert findings == []
+
+
+# ===================================================================
+# CSV-062 — Enumerated open keys (AllowedValue)
+# ===================================================================
+
+_DORA_EXTENDS = (
+    "http://www.eba.europa.eu/eu/fr/xbrl/crr/fws/dora/jc-2023-86/2024-07-11/mod/dora.json"
+)
+
+
+def _patch_allowed_values(monkeypatch, table_code: str, allowed: dict[str, list[str]]) -> None:
+    """Load modules as usual, then set ``open_keys_allowed_values`` on one table.
+
+    The modules shipped in the repo were generated before open key
+    ``AllowedValue`` lists were stored, so the tests inject them.
+    """
+    import xbridge.validation._engine as engine
+
+    original = engine._try_load_module
+
+    def _load(module_ref):  # type: ignore[no-untyped-def]
+        module = original(module_ref)
+        if module is not None:
+            for table in module.tables:
+                if table.code == table_code:
+                    table._open_keys_allowed_values = allowed
+        return module
+
+    monkeypatch.setattr(engine, "_try_load_module", _load)
+
+
+def _report_with(extends_url: str, **namespaces: str) -> str:
+    report = json.loads(_report(extends_url))
+    report["documentInfo"]["namespaces"].update(namespaces)
+    return json.dumps(report)
+
+
+class TestCSV062EnumeratedOpenKeys:
+    _ALLOWED = {"qCIG": ["eba_qCO:qx2000", "eba_qCO:qx2001"]}
+
+    def setup_method(self) -> None:
+        _ensure_registered()
+
+    def _findings(self, monkeypatch, qcig: str, cit: str = "c1") -> list:
+        _patch_allowed_values(monkeypatch, "I_10-02", self._ALLOWED)
+        table = f"datapoint,CIT,EGS,qCIG,factValue\ndp5485749,{cit},e1,{qcig},200\n"
+        data = _csv_zip(table_data={"reports/i_10.02.csv": table})
+        return _findings_for(_write_and_validate(data), "CSV-062")
+
+    def test_allowed_member_no_findings(self, monkeypatch) -> None:
+        assert self._findings(monkeypatch, "eba_qCO:qx2001") == []
+
+    def test_bare_localname_accepted(self, monkeypatch) -> None:
+        assert self._findings(monkeypatch, "qx2000") == []
+
+    def test_not_allowed_member_detected(self, monkeypatch) -> None:
+        findings = self._findings(monkeypatch, "eba_qCO:qx2009")
+        assert len(findings) == 1
+        assert findings[0].severity == Severity.ERROR
+        assert "eba_qCO:qx2009" in findings[0].message
+        assert "open key 'qCIG'" in findings[0].message
+        assert "row 2" in findings[0].message
+
+    def test_random_value_detected(self, monkeypatch) -> None:
+        findings = self._findings(monkeypatch, "NZUMVS8D2WF9")
+        assert len(findings) == 1
+        assert "NZUMVS8D2WF9" in findings[0].message
+
+    def test_other_namespace_same_localname_detected(self, monkeypatch) -> None:
+        assert len(self._findings(monkeypatch, "eba_qAI:qx2000")) == 1
+
+    def test_open_keys_without_list_not_checked(self, monkeypatch) -> None:
+        """CIT has no allowed values listed → still not checked."""
+        assert self._findings(monkeypatch, "qx2000", cit="ANYTHING") == []
+
+    def test_repeated_invalid_value_reported_once(self, monkeypatch) -> None:
+        _patch_allowed_values(monkeypatch, "I_10-02", self._ALLOWED)
+        table = (
+            "datapoint,CIT,EGS,qCIG,factValue\n"
+            "dp5485749,c1,e1,BAD,200\n"
+            "dp5485749,c2,e1,BAD,300\n"
+            "dp5485749,c3,e1,OTHER,400\n"
+        )
+        data = _csv_zip(table_data={"reports/i_10.02.csv": table})
+        findings = _findings_for(_write_and_validate(data), "CSV-062")
+        assert len(findings) == 2
+
+    def test_checked_without_report_namespaces(self, monkeypatch) -> None:
+        """Real EBA report.json files declare no namespaces: open keys are still checked."""
+        _patch_allowed_values(monkeypatch, "I_10-02", self._ALLOWED)
+        report = json.loads(_report())
+        del report["documentInfo"]["namespaces"]
+        table = (
+            "datapoint,CIT,EGS,qCIG,factValue\n"
+            "dp5485749,c1,e1,eba_qCO:qx2000,200\n"
+            "dp5485749,c2,e1,qx2001,300\n"
+            "dp5485749,c3,e1,eba_qCO:qx2009,400\n"
+            "dp5485749,c4,e1,NZUMVS8D2WF9,500\n"
+        )
+        data = _csv_zip(table_data={"reports/i_10.02.csv": table}, report_json=json.dumps(report))
+        findings = _findings_for(_write_and_validate(data), "CSV-062")
+        assert sorted(f.message.split("member '")[1].split("'")[0] for f in findings) == [
+            "NZUMVS8D2WF9",
+            "eba_qCO:qx2009",
+        ]
+
+    def test_headers_open_key_column_checked(self, monkeypatch) -> None:
+        """Headers tables: open key TIC is stored in column c0040."""
+        _patch_allowed_values(monkeypatch, "B_07-01", {"TIC": ["eba_TA:S01", "eba_TA:S02"]})
+        table = "c0010,c0020,c0030,c0040\nLEI1,C1,eba_qCO:qx2000,eba_TA:S01\nLEI2,C2,,BAD\n"
+        data = _csv_zip(
+            table_data={"reports/b_07.01.csv": table},
+            filing_indicators="templateID,reported\nB_07.01,true\n",
+            report_json=_report_with(
+                _DORA_EXTENDS, eba_TA="http://www.eba.europa.eu/xbrl/crr/dict/dom/TA"
+            ),
+        )
+        findings = _findings_for(_write_and_validate(data), "CSV-062")
+        assert len(findings) == 1
+        assert "'BAD'" in findings[0].message
+        assert "open key 'TIC'" in findings[0].message

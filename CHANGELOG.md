@@ -8,6 +8,9 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 
 ## [Unreleased]
 
+### Changed
+- **Open key values checked against the taxonomy allowed values**: the module tables now keep the `AllowedValue` members of their enumerated open keys (`Table.open_keys_allowed_values`, serialized as `open_keys_allowed_values`; typed open keys have none). CSV-062 checks each open key cell against the allowed members of its table, in datapoints tables (e.g. `SCI` in IRRBB J_01.00) and in the key columns of headers tables (e.g. `c0040`/`TIC` in DORA B_07.01); a value without prefix is matched by localname. This check runs even when `report.json` declares no `namespaces` (the prefixes come from the taxonomy), whereas the rest of CSV-060..CSV-062 still needs them. XML-072 checks open key members against the union of the allowed members of every table that uses the open key, and still skips open keys that some table leaves unrestricted. Modules without this field (generated before this change) keep the previous behaviour, so the bundled modules must be regenerated for the check to apply.
+
 ## [2.4.0rc1] - 2026-11-18
 
 ### Added

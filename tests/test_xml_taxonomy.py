@@ -69,8 +69,10 @@ def _make_module(
     open_keys: list[str] | None = None,
     architecture: str = "datapoints",
     columns: list[dict] | None = None,
+    open_keys_allowed_values: dict[str, list[str]] | None = None,
+    extra_tables: list[Table] | None = None,
 ) -> Module:
-    """Build a minimal Module with one table for testing."""
+    """Build a minimal Module with one table (plus *extra_tables*) for testing."""
     table = Table(
         code="T_01.00",
         url="http://example.com/table",
@@ -79,11 +81,12 @@ def _make_module(
         variables=variables or [],
         architecture=architecture,
         columns=columns or [],
+        open_keys_allowed_values=open_keys_allowed_values,
     )
     module = Module.__new__(Module)
     module.code = "test_module"
     module.url = "http://test/a/b/c/d/e/f/g/h/i/j/k/l"
-    module._tables = [table]
+    module._tables = [table, *(extra_tables or [])]
     return module
 
 
@@ -659,3 +662,83 @@ class TestDeserializedModuleIntegration:
             + '<eba_met:ei4 contextRef="c1" decimals="2">100</eba_met:ei4>'
         )
         assert _run_rule("XML-071", root, module) == []
+
+
+# ===========================================================================
+# XML-072 — Enumerated open keys (AllowedValue)
+# ===========================================================================
+
+
+class TestXML072EnumeratedOpenKeys:
+    def setup_method(self) -> None:
+        _ensure_registered()
+
+    @staticmethod
+    def _module(extra_tables: list[Table] | None = None) -> Module:
+        return _make_module(
+            variables=[_make_variable({"concept": "eba_met:ei4"})],
+            open_keys=["CUS"],
+            open_keys_allowed_values={"CUS": ["eba_MC:EUR", "eba_MC:USD"]},
+            extra_tables=extra_tables,
+        )
+
+    @staticmethod
+    def _root(member: str) -> etree._Element:
+        return _parse(
+            _context_with_dim("c1", "eba_dim:CUS", member)
+            + '<eba_met:ei4 contextRef="c1" decimals="2">100</eba_met:ei4>'
+        )
+
+    def test_allowed_member_no_findings(self) -> None:
+        assert _run_rule("XML-072", self._root("eba_MC:USD"), self._module()) == []
+
+    def test_not_allowed_member_detected(self) -> None:
+        findings = _run_rule("XML-072", self._root("eba_MC:XAU"), self._module())
+        assert len(findings) == 1
+        assert findings[0].severity == Severity.ERROR
+        assert "eba_MC:XAU" in findings[0].message
+        assert "eba_dim:CUS" in findings[0].message
+
+    def test_random_member_detected(self) -> None:
+        findings = _run_rule("XML-072", self._root("eba_BA:NZUMVS8D2WF9"), self._module())
+        assert len(findings) == 1
+
+    def test_same_localname_other_namespace_detected(self) -> None:
+        findings = _run_rule("XML-072", self._root("eba_BA:EUR"), self._module())
+        assert len(findings) == 1
+
+    def test_union_of_tables(self) -> None:
+        """Allowed members are the union of every table that uses the open key."""
+        other = Table(
+            code="T_02.00",
+            open_keys=["CUS"],
+            open_keys_allowed_values={"CUS": ["eba_MC:GBP"]},
+        )
+        module = self._module(extra_tables=[other])
+        assert _run_rule("XML-072", self._root("eba_MC:GBP"), module) == []
+        assert len(_run_rule("XML-072", self._root("eba_MC:JPY"), module)) == 1
+
+    def test_unrestricted_in_another_table_not_checked(self) -> None:
+        """If any table leaves the open key unrestricted, it is not checked."""
+        other = Table(code="T_02.00", open_keys=["CUS"])
+        module = self._module(extra_tables=[other])
+        assert _run_rule("XML-072", self._root("eba_MC:XAU"), module) == []
+
+    def test_fixed_dimension_members_also_accepted(self) -> None:
+        module = _make_module(
+            variables=[_make_variable({"concept": "eba_met:ei4", "CUS": "eba_MC:x1"})],
+            open_keys=["CUS"],
+            open_keys_allowed_values={"CUS": ["eba_MC:EUR"]},
+        )
+        assert _run_rule("XML-072", self._root("eba_MC:x1"), module) == []
+        assert _run_rule("XML-072", self._root("eba_MC:EUR"), module) == []
+
+    def test_unresolvable_allowed_prefix_matched_by_localname(self) -> None:
+        """Allowed members whose prefix the instance doesn't declare match by localname."""
+        module = _make_module(
+            variables=[_make_variable({"concept": "eba_met:ei4"})],
+            open_keys=["CUS"],
+            open_keys_allowed_values={"CUS": ["eba_CU:EUR"]},
+        )
+        assert _run_rule("XML-072", self._root("eba_MC:EUR"), module) == []
+        assert len(_run_rule("XML-072", self._root("eba_MC:USD"), module)) == 1
