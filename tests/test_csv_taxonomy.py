@@ -73,7 +73,8 @@ _GOOD_FI = "templateID,reported\nI_10.01,true\nI_10.02,true\n"
 _GOOD_TABLE_01 = "datapoint,factValue\ndp410222,100\n"
 
 # Minimal valid data table for i_10.02 (open keys: CIT, EGS, qCIG)
-_GOOD_TABLE_02 = "datapoint,CIT,EGS,qCIG,factValue\ndp5485749,c1,e1,q1,200\n"
+# CIT and qCIG are enumerated open keys, EGS is typed.
+_GOOD_TABLE_02 = "datapoint,CIT,EGS,qCIG,factValue\ndp5485749,eba_GA:ES,e1,eba_qCO:qx2000,200\n"
 
 
 def _csv_zip(
@@ -244,17 +245,26 @@ class TestCSV062ValidDimensionMembers:
         _ensure_registered()
 
     def test_valid_data_no_findings(self) -> None:
-        """Standard data with open key values → no findings (members not enumerated)."""
+        """Allowed values for the enumerated open keys → no findings."""
         data = _csv_zip()
         results = _write_and_validate(data)
         assert _findings_for(results, "CSV-062") == []
 
-    def test_open_key_values_not_checked(self) -> None:
-        """Open key dimensions (CIT, EGS, qCIG) have no enumerated members — skip."""
-        table = "datapoint,CIT,EGS,qCIG,factValue\ndp5485749,ANYTHING,GOES,HERE,200\n"
+    def test_typed_open_key_values_not_checked(self) -> None:
+        """EGS is a typed open key (no allowed values) — any value is accepted."""
+        table = "datapoint,CIT,EGS,qCIG,factValue\ndp5485749,eba_GA:ES,ANYTHING,qx2001,200\n"
         data = _csv_zip(table_data={"reports/i_10.02.csv": table})
         findings = _findings_for(_write_and_validate(data), "CSV-062")
         assert findings == []
+
+    def test_enumerated_open_key_values_checked(self) -> None:
+        """CIT and qCIG have allowed values in the bundled module — invalid values are reported."""
+        table = "datapoint,CIT,EGS,qCIG,factValue\ndp5485749,ANYTHING,GOES,HERE,200\n"
+        data = _csv_zip(table_data={"reports/i_10.02.csv": table})
+        findings = _findings_for(_write_and_validate(data), "CSV-062")
+        assert len(findings) == 2
+        assert any("'ANYTHING'" in f.message and "open key 'CIT'" in f.message for f in findings)
+        assert any("'HERE'" in f.message and "open key 'qCIG'" in f.message for f in findings)
 
     def test_no_module_no_findings(self) -> None:
         data = _csv_zip(
@@ -290,8 +300,8 @@ _DORA_EXTENDS = (
 def _patch_allowed_values(monkeypatch, table_code: str, allowed: dict[str, list[str]]) -> None:
     """Load modules as usual, then set ``open_keys_allowed_values`` on one table.
 
-    The modules shipped in the repo were generated before open key
-    ``AllowedValue`` lists were stored, so the tests inject them.
+    The tests use their own lists so they don't depend on the lists of
+    the bundled modules.
     """
     import xbridge.validation._engine as engine
 
@@ -349,7 +359,7 @@ class TestCSV062EnumeratedOpenKeys:
         assert len(self._findings(monkeypatch, "eba_qAI:qx2000")) == 1
 
     def test_open_keys_without_list_not_checked(self, monkeypatch) -> None:
-        """CIT has no allowed values listed → still not checked."""
+        """The injected lists leave CIT without allowed values → not checked."""
         assert self._findings(monkeypatch, "qx2000", cit="ANYTHING") == []
 
     def test_repeated_invalid_value_reported_once(self, monkeypatch) -> None:
