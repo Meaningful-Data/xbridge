@@ -28,7 +28,7 @@ def _zip(path: Path, entries: list, compression: int = zipfile.ZIP_DEFLATED) -> 
 
 
 def _encrypted(path: Path) -> Path:
-    """zipfile cannot write encrypted entries, so the flag bit is patched in both headers."""
+    """Zipfile cannot write encrypted entries, so the flag bit is patched in both headers."""
     _zip(path, [("reports/t.csv", b"a,b\n")])
     data = bytearray(path.read_bytes())
     for signature, flag_offset in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
@@ -40,7 +40,7 @@ def _encrypted(path: Path) -> Path:
 
 def _symlink(path: Path) -> Path:
     info = zipfile.ZipInfo("reports/link.csv")
-    info.external_attr = (0o120777 << 16)
+    info.external_attr = 0o120777 << 16
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr(info, "/etc/passwd")
     return path
@@ -69,7 +69,15 @@ class TestCheckZip:
 
     @pytest.mark.parametrize(
         "name",
-        ["../escape.csv", "/abs.csv", "reports\\t.csv", "C:/t.csv", "a//b.csv", "a/./b.csv", "a\x01.csv"],
+        [
+            "../escape.csv",
+            "/abs.csv",
+            "reports\\t.csv",
+            "C:/t.csv",
+            "a//b.csv",
+            "a/./b.csv",
+            "a\x01.csv",
+        ],
     )
     def test_rejects_unsafe_paths(self, tmp_path, name):
         with pytest.raises(UnsafeInputError, match="invalid path"):
@@ -118,7 +126,7 @@ class TestXmlParser:
     def test_rejects_exponential_entity_expansion(self):
         entities = '<!ENTITY a "aaaaaaaaaa">' + "".join(
             f'<!ENTITY {name} "{("&" + previous + ";") * 10}">'
-            for previous, name in zip("abcdef", "bcdefg")
+            for previous, name in zip("abcdef", "bcdefg", strict=False)
         )
         xml = f"<!DOCTYPE r [{entities}]><r>&g;</r>".encode()
         with pytest.raises(etree.XMLSyntaxError, match="amplification"):
@@ -143,7 +151,9 @@ class TestEntryPoints:
             validate(source)
 
     def test_validate_rejects_an_xml_zip_bomb(self, tmp_path):
-        source = _zip(tmp_path / "bomb.zip", [("instance.xbrl", b"<a/>" + b" " * len(BOMB_CONTENT))])
+        source = _zip(
+            tmp_path / "bomb.zip", [("instance.xbrl", b"<a/>" + b" " * len(BOMB_CONTENT))]
+        )
         with pytest.raises(UnsafeInputError):
             validate(source)
 
