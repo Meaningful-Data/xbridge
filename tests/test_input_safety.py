@@ -23,7 +23,11 @@ BOMB_CONTENT = b"0" * (2 * 1024 * 1024)
 def _zip(path: Path, entries: list, compression: int = zipfile.ZIP_DEFLATED) -> Path:
     with zipfile.ZipFile(path, "w", compression) as archive:
         for name, data in entries:
-            archive.writestr(name, data)
+            # Set after construction, which turns "\" into "/" on Windows.
+            info = zipfile.ZipInfo(name)
+            info.filename = name
+            info.compress_type = compression
+            archive.writestr(info, data)
     return path
 
 
