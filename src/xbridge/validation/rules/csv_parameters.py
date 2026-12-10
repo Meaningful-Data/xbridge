@@ -8,6 +8,7 @@ import re
 from typing import Dict, List, Optional, Set, Tuple
 from zipfile import BadZipFile, ZipFile
 
+from xbridge._input_safety import read_zip_entry
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
 from xbridge.validation.rules._helpers import (
@@ -53,7 +54,7 @@ def _read_parameters_raw(ctx: ValidationContext) -> Optional[bytes]:
                 ctx.shared_cache[_PARAMETERS_RAW_SENTINEL] = True
                 ctx.shared_cache["parameters_raw"] = None
                 return None
-            result = zf.read(resolved)
+            result = read_zip_entry(zf, resolved)
     except BadZipFile:
         ctx.shared_cache[_PARAMETERS_RAW_SENTINEL] = True
         ctx.shared_cache["parameters_raw"] = None
@@ -149,7 +150,7 @@ def _get_reported_datapoints(ctx: ValidationContext) -> Set[str]:
                 if basename in ("parameters.csv", "FilingIndicators.csv"):
                     continue
                 try:
-                    text = zf.read(entry).decode("utf-8-sig")
+                    text = read_zip_entry(zf, entry).decode("utf-8-sig")
                 except UnicodeDecodeError:
                     continue
                 reader = csv.reader(text.splitlines())

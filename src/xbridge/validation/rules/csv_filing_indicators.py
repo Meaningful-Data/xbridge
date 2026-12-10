@@ -7,6 +7,7 @@ from collections import Counter
 from typing import List, Optional, Set, Tuple
 from zipfile import BadZipFile, ZipFile
 
+from xbridge._input_safety import read_zip_entry
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
 
@@ -30,7 +31,7 @@ def _read_fi_raw(ctx: ValidationContext) -> Optional[bytes]:
                 ctx.shared_cache[_FI_RAW_SENTINEL] = True
                 ctx.shared_cache["fi_raw"] = None
                 return None
-            result = zf.read(resolved)
+            result = read_zip_entry(zf, resolved)
     except BadZipFile:
         ctx.shared_cache[_FI_RAW_SENTINEL] = True
         ctx.shared_cache["fi_raw"] = None

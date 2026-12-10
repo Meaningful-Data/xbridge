@@ -6,6 +6,7 @@ import json
 from typing import List, Optional, Set
 from zipfile import BadZipFile, ZipFile
 
+from xbridge._input_safety import read_zip_entry
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
 
@@ -86,7 +87,7 @@ def check_report_package_document_type(ctx: ValidationContext) -> None:
         return  # CSV-002 handles missing file
 
     with ZipFile(ctx.file_path) as zf:
-        raw = zf.read(resolved)
+        raw = read_zip_entry(zf, resolved)
 
     try:
         data = json.loads(raw)
@@ -143,7 +144,7 @@ def _declared_table_files(ctx: ValidationContext, zf: ZipFile) -> Set[str]:
     if resolved not in zf.namelist():
         return set()
     try:
-        data = json.loads(zf.read(resolved))
+        data = json.loads(read_zip_entry(zf, resolved))
     except (json.JSONDecodeError, UnicodeDecodeError, KeyError):
         return set()
     tables = data.get("tables", {})

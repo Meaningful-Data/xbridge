@@ -12,6 +12,7 @@ from zipfile import BadZipFile, ZipFile
 
 from lxml import etree
 
+from xbridge._input_safety import check_zip, extract_zip, xml_parser
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._models import RuleDefinition, ValidationResult
 from xbridge.validation._registry import get_rule_impl, load_registry
@@ -84,8 +85,7 @@ def _extract_xml_from_zip(zip_path: Path) -> Tuple[Path, Path]:
         A tuple of (temp_dir, extracted_xbrl_path).
     """
     temp_dir = Path(mkdtemp())
-    with ZipFile(zip_path) as zf:
-        zf.extractall(temp_dir)
+    extract_zip(zip_path, temp_dir)
 
     xbrl_files = [
         p for p in temp_dir.iterdir() if p.is_file() and p.suffix.lower() in (".xbrl", ".xml")
@@ -212,6 +212,12 @@ def run_validation(
     if not file_path.exists():
         raise FileNotFoundError(f"File not found: {file_path}")
 
+    # Rules open the ZIP themselves, so it is checked once before any of them runs.
+    # A broken ZIP is left to CSV-001.
+    if file_path.suffix.lower() == ".zip":
+        with contextlib.suppress(BadZipFile):
+            check_zip(file_path)
+
     # 1. Detect format (inspects ZIP content when needed)
     try:
         rule_set = _detect_format(file_path)
@@ -261,7 +267,7 @@ def run_validation(
             # XmlInstance failed but XML may still be parseable.
             # Parse once here so rule functions never need to.
             with contextlib.suppress(etree.XMLSyntaxError):
-                xml_root = etree.fromstring(raw_bytes)
+                xml_root = etree.fromstring(raw_bytes, xml_parser())
             # Try to extract module_ref from xml_root so taxonomy-based
             # rules (XML-070/071/072) can still run when only parsing failed.
             if xml_root is not None:

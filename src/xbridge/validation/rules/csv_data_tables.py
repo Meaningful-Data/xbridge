@@ -6,6 +6,7 @@ import csv
 from typing import Any, Dict, List, Optional, Set, Tuple
 from zipfile import BadZipFile, ZipFile
 
+from xbridge._input_safety import read_zip_entry
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
 
@@ -35,7 +36,7 @@ def _iter_data_tables(ctx: ValidationContext) -> List[Tuple[str, bytes]]:
                     continue
                 if parts[-1] in _EXCLUDED_CSV:
                     continue
-                result.append((entry, zf.read(entry)))
+                result.append((entry, read_zip_entry(zf, entry)))
     except BadZipFile:
         result = []
     ctx.shared_cache[_DATA_TABLES_SENTINEL] = True
