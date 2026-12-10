@@ -8,6 +8,10 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 
 ## [Unreleased]
 
+### Security
+- **Untrusted ZIP inputs are checked before they are read**: conversion (`convert_instance`, `CsvInstance`) and structural validation (`validate`, including XBRL-XML inside a ZIP) now raise the new `UnsafeInputError` (a `ValueError`) for a ZIP with more than 10,000 entries, an entry compressed over 100:1 above 1 MiB (ZIP bomb), an encrypted entry, a symbolic link, an unsafe path (`..`, absolute, backslash, drive letter, control characters) or a compression method other than stored/deflated. Only the central directory is read, so nothing is decompressed first. A file that is not a ZIP is still reported by **CSV-001**.
+- **XBRL-XML is parsed with an explicit safe parser** everywhere conversion and validation read it: no external DTD or entities (an XXE payload is a parse error), no network access, internal entity expansion bounded by libxml2's amplification limit, and the libxml2 size limits (`huge_tree=False`). This pins the lxml >= 5 defaults instead of relying on them, since they have changed between releases.
+
 ## [2.3.1] - 2026-11-25
 
 ### Fixed

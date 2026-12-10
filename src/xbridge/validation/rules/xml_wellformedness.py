@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from lxml import etree
 
+from xbridge._input_safety import xml_parser
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
 
@@ -20,7 +21,7 @@ def check_xml_wellformedness(ctx: ValidationContext) -> None:
         return  # Already parsed successfully — well-formed
 
     try:
-        etree.fromstring(ctx.raw_bytes)
+        etree.fromstring(ctx.raw_bytes, xml_parser())
     except etree.XMLSyntaxError as e:
         lineno = getattr(e, "lineno", None)
         offset = getattr(e, "offset", None)

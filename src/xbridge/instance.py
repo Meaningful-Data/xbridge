@@ -8,11 +8,11 @@ import warnings
 from pathlib import Path
 from tempfile import mkdtemp
 from typing import Any, Dict, List, Optional, Union
-from zipfile import ZipFile
 
 import pandas as pd
 from lxml import etree
 
+from xbridge._input_safety import extract_zip, xml_parser
 from xbridge.envelope import unwrap_xbrl_root
 from xbridge.exceptions import (
     FilingIndicatorValueError,
@@ -648,8 +648,7 @@ class CsvInstance(Instance):
         temp_dir = mkdtemp()
         tmp = Path(temp_dir)
 
-        with ZipFile(self.path, "r") as zip_ref:
-            zip_ref.extractall(tmp)
+        extract_zip(self.path, tmp)
 
         inner_dirs = [p for p in tmp.iterdir() if p.is_dir()]
         base = inner_dirs[0] if len(inner_dirs) == 1 else tmp
@@ -699,7 +698,7 @@ class XmlInstance(Instance):
 
         # Parse eagerly here so malformed XML surfaces as a raw XMLSyntaxError
         # (distinct from the semantic errors raised inside parse()).
-        self.root = etree.parse(self.path).getroot()
+        self.root = etree.parse(self.path, xml_parser()).getroot()
         self.parse()
 
     def parse(self) -> None:
@@ -707,7 +706,7 @@ class XmlInstance(Instance):
         try:
             # Strip a recognised message envelope (e.g. OneGate) so downstream
             # extraction always operates on the xbrli:xbrl element.
-            self.root = unwrap_xbrl_root(etree.parse(self.path).getroot())
+            self.root = unwrap_xbrl_root(etree.parse(self.path, xml_parser()).getroot())
             self.get_units()
             self.get_contexts()
             self.get_facts()

@@ -111,3 +111,10 @@ class MultipleBaseCurrenciesError(ValueError):
     def __init__(self, error_message: str, currencies: Optional[list[str]] = None) -> None:
         super().__init__(error_message)
         self.currencies = currencies or []
+
+
+class UnsafeInputError(ValueError):
+    """Raised when an input file could harm the reader, such as a ZIP bomb.
+
+    Nothing in the file is read past the point where the problem is found.
+    """
