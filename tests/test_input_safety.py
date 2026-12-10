@@ -194,8 +194,9 @@ class TestReadZipEntry:
         )
         tracemalloc.start()
         try:
-            with zipfile.ZipFile(source) as archive, pytest.raises(
-                UnsafeInputError, match="corrupted entry"
+            with (
+                zipfile.ZipFile(source) as archive,
+                pytest.raises(UnsafeInputError, match="corrupted entry"),
             ):
                 read_zip_entry(archive, "reports/t.csv")
             peak = tracemalloc.get_traced_memory()[1]
@@ -204,11 +205,11 @@ class TestReadZipEntry:
         # ZipFile.read() would inflate all 50 MiB before the CRC check failed
         assert peak < 5 * 1024 * 1024
 
-
     @pytest.mark.parametrize("corrupt", [_wrong_crc, _invalid_deflate])
     def test_rejects_a_corrupted_entry(self, tmp_path, corrupt):
-        with zipfile.ZipFile(corrupt(tmp_path / "bad.zip")) as archive, pytest.raises(
-            UnsafeInputError, match="corrupted entry in ZIP file: 'reports/t.csv'"
+        with (
+            zipfile.ZipFile(corrupt(tmp_path / "bad.zip")) as archive,
+            pytest.raises(UnsafeInputError, match="corrupted entry in ZIP file: 'reports/t.csv'"),
         ):
             read_zip_entry(archive, "reports/t.csv")
 
