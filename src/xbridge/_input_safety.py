@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import re
 import stat
+import zlib
 from pathlib import Path
 from typing import Union
-from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 from lxml import etree
 
@@ -21,6 +22,12 @@ MAX_COMPRESSION_RATIO = 100
 # Below 1 MiB uncompressed an entry cannot hurt whatever its ratio, so a short repetitive CSV
 # that compresses very well is not rejected by mistake.
 COMPRESSION_RATIO_MIN_SIZE = 1024 * 1024
+
+# Entries under COMPRESSION_RATIO_MIN_SIZE escape the ratio check, so many of them could still
+# add up to gigabytes. Far above any real report package.
+MAX_TOTAL_UNCOMPRESSED_SIZE = 2 * 1024 * 1024 * 1024
+
+READ_CHUNK_SIZE = 64 * 1024
 
 ALLOWED_COMPRESSION_METHODS = {ZIP_STORED, ZIP_DEFLATED}
 
@@ -58,6 +65,12 @@ def check_zip(path: Union[str, Path]) -> None:
         )
     for entry in entries:
         _check_zip_entry(entry)
+    total_size = sum(entry.file_size for entry in entries)
+    if total_size > MAX_TOTAL_UNCOMPRESSED_SIZE:
+        raise UnsafeInputError(
+            f"the ZIP file expands to {total_size} bytes; the maximum is "
+            f"{MAX_TOTAL_UNCOMPRESSED_SIZE} (possible ZIP bomb)"
+        )
 
 
 def extract_zip(path: Union[str, Path], destination: Union[str, Path]) -> None:
@@ -65,6 +78,24 @@ def extract_zip(path: Union[str, Path], destination: Union[str, Path]) -> None:
     check_zip(path)
     with ZipFile(path) as archive:
         archive.extractall(destination)  # noqa: S202 - entries checked by check_zip
+
+
+def read_zip_entry(archive: ZipFile, name: Union[str, ZipInfo]) -> bytes:
+    """ZipFile.read() for untrusted archives: memory stays within the size the entry declares.
+
+    ZipFile.read() inflates the whole compressed stream in one call and only then trims it to
+    the declared size, so an entry that under-declares its size can take gigabytes before the
+    CRC check fails. Reading in chunks stops at the declared size, which check_zip has bounded.
+
+    A corrupted or tampered entry raises UnsafeInputError rather than BadZipFile, which the
+    validation rules would otherwise take as a missing file and report nothing.
+    """
+    try:
+        with archive.open(name) as entry:
+            return b"".join(iter(lambda: entry.read(READ_CHUNK_SIZE), b""))
+    except (BadZipFile, EOFError, zlib.error) as exc:
+        entry_name = name.filename if isinstance(name, ZipInfo) else name
+        raise UnsafeInputError(f"corrupted entry in ZIP file: {entry_name!r}") from exc
 
 
 def _check_zip_entry(entry: ZipInfo) -> None:
@@ -82,8 +113,8 @@ def _check_zip_entry(entry: ZipInfo) -> None:
         raise UnsafeInputError(f"symbolic link in ZIP file: {name!r}")
     if entry.compress_type not in ALLOWED_COMPRESSION_METHODS:
         raise UnsafeInputError(f"unsupported compression method in ZIP file: {name!r}")
-    # zipfile never decompresses more than the size an entry declares and checks the CRC at
-    # the end, so the declared size is binding.
+    # The declared size is binding: extractall and read_zip_entry decompress in chunks, stop
+    # at that size and fail the CRC check if the entry holds more.
     if (
         entry.file_size > COMPRESSION_RATIO_MIN_SIZE
         and entry.file_size > MAX_COMPRESSION_RATIO * max(entry.compress_size, 1)

@@ -1,15 +1,20 @@
 """Tests for the safe handling of untrusted inputs (ZIP bombs, unsafe entries, XML entities)."""
 
+import re
+import struct
+import tracemalloc
 import zipfile
 from pathlib import Path
 
 import pytest
 from lxml import etree
 
+from xbridge import _input_safety
 from xbridge._input_safety import (
     MAX_ZIP_ENTRIES,
     check_zip,
     extract_zip,
+    read_zip_entry,
     xml_parser,
 )
 from xbridge.api import convert_instance
@@ -42,6 +47,44 @@ def _encrypted(path: Path) -> Path:
     return path
 
 
+def _under_declared(path: Path, entries: list) -> Path:
+    """The last entry declares 100 bytes in both headers but inflates to all of its content."""
+    _zip(path, entries)
+    data = bytearray(path.read_bytes())
+    for signature, size_offset in ((b"PK\x03\x04", 22), (b"PK\x01\x02", 24)):
+        struct.pack_into("<I", data, data.rfind(signature) + size_offset, 100)
+    path.write_bytes(bytes(data))
+    return path
+
+
+def _invalid_deflate(path: Path) -> Path:
+    """The compressed data starts with block type 11, which deflate reserves."""
+    name = "reports/t.csv"
+    _zip(path, [(name, b"a,b\n" * 100)])
+    data = bytearray(path.read_bytes())
+    data[data.find(b"PK\x03\x04") + 30 + len(name)] = 0xFF
+    path.write_bytes(bytes(data))
+    return path
+
+
+def _wrong_crc(path: Path) -> Path:
+    _zip(path, [("reports/t.csv", b"a,b\n")])
+    data = bytearray(path.read_bytes())
+    for signature, crc_offset in ((b"PK\x03\x04", 14), (b"PK\x01\x02", 16)):
+        struct.pack_into("<I", data, data.find(signature) + crc_offset, 0xDEADBEEF)
+    path.write_bytes(bytes(data))
+    return path
+
+
+def _nul_in_name(path: Path) -> Path:
+    """Zipfile cannot write a NUL in a name, so it is patched into both headers."""
+    _zip(path, [("reports/tX.csv", b"x")])
+    data = path.read_bytes()
+    assert data.count(b"tX.csv") == 2
+    path.write_bytes(data.replace(b"tX.csv", b"t\x00.csv"))
+    return path
+
+
 def _symlink(path: Path) -> Path:
     info = zipfile.ZipInfo("reports/link.csv")
     info.external_attr = 0o120777 << 16
@@ -71,6 +114,17 @@ class TestCheckZip:
         with pytest.raises(UnsafeInputError, match="the maximum is"):
             check_zip(_zip(tmp_path / "many.zip", entries, zipfile.ZIP_STORED))
 
+    def test_rejects_a_total_size_over_the_limit(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(_input_safety, "MAX_TOTAL_UNCOMPRESSED_SIZE", 1000)
+        entries = [(f"reports/t{i}.csv", b"0" * 400) for i in range(3)]
+        with pytest.raises(UnsafeInputError, match="expands to 1200 bytes"):
+            check_zip(_zip(tmp_path / "total.zip", entries))
+
+    def test_accepts_a_total_size_at_the_limit(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(_input_safety, "MAX_TOTAL_UNCOMPRESSED_SIZE", 1200)
+        entries = [(f"reports/t{i}.csv", b"0" * 400) for i in range(3)]
+        check_zip(_zip(tmp_path / "total.zip", entries))
+
     @pytest.mark.parametrize(
         "name",
         [
@@ -86,6 +140,10 @@ class TestCheckZip:
     def test_rejects_unsafe_paths(self, tmp_path, name):
         with pytest.raises(UnsafeInputError, match="invalid path"):
             check_zip(_zip(tmp_path / "path.zip", [(name, b"x")]))
+
+    def test_rejects_a_nul_in_a_name(self, tmp_path):
+        with pytest.raises(UnsafeInputError, match="invalid path"):
+            check_zip(_nul_in_name(tmp_path / "nul.zip"))
 
     def test_rejects_an_encrypted_entry(self, tmp_path):
         with pytest.raises(UnsafeInputError, match="encrypted entry"):
@@ -117,6 +175,52 @@ class TestExtractZip:
         with pytest.raises(UnsafeInputError):
             extract_zip(source, tmp_path / "out")
         assert not (tmp_path / "out").exists()
+
+
+class TestReadZipEntry:
+    def test_reads_an_entry(self, tmp_path):
+        source = _zip(tmp_path / "ok.zip", [("reports/t.csv", b"a,b\n" * 50_000)])
+        with zipfile.ZipFile(source) as archive:
+            assert read_zip_entry(archive, "reports/t.csv") == b"a,b\n" * 50_000
+
+    def test_accepts_a_zip_info(self, tmp_path):
+        source = _zip(tmp_path / "ok.zip", [("reports/t.csv", b"a,b\n")])
+        with zipfile.ZipFile(source) as archive:
+            assert read_zip_entry(archive, archive.infolist()[0]) == b"a,b\n"
+
+    def test_stops_at_the_declared_size_of_an_under_declared_entry(self, tmp_path):
+        source = _under_declared(
+            tmp_path / "liar.zip", [("reports/t.csv", b"0" * (50 * 1024 * 1024))]
+        )
+        tracemalloc.start()
+        try:
+            with zipfile.ZipFile(source) as archive, pytest.raises(
+                UnsafeInputError, match="corrupted entry"
+            ):
+                read_zip_entry(archive, "reports/t.csv")
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        # ZipFile.read() would inflate all 50 MiB before the CRC check failed
+        assert peak < 5 * 1024 * 1024
+
+
+    @pytest.mark.parametrize("corrupt", [_wrong_crc, _invalid_deflate])
+    def test_rejects_a_corrupted_entry(self, tmp_path, corrupt):
+        with zipfile.ZipFile(corrupt(tmp_path / "bad.zip")) as archive, pytest.raises(
+            UnsafeInputError, match="corrupted entry in ZIP file: 'reports/t.csv'"
+        ):
+            read_zip_entry(archive, "reports/t.csv")
+
+    def test_validation_rules_do_not_call_zip_file_read(self):
+        rules = Path(_input_safety.__file__).parent / "validation"
+        offenders = [
+            f"{path.relative_to(rules)}:{number}"
+            for path in sorted(rules.rglob("*.py"))
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if re.search(r"\bzf\.read\(", line)
+        ]
+        assert offenders == [], "use read_zip_entry instead of ZipFile.read"
 
 
 class TestXmlParser:
@@ -152,6 +256,22 @@ class TestEntryPoints:
             [("pkg/reports/report.json", b"{}"), ("pkg/reports/t.csv", BOMB_CONTENT)],
         )
         with pytest.raises(UnsafeInputError):
+            validate(source)
+
+    @pytest.mark.parametrize(
+        "tampered",
+        ["pkg/META-INF/reportPackage.json", "pkg/reports/report.json", "pkg/reports/t.csv"],
+    )
+    def test_validate_rejects_a_tampered_entry(self, tmp_path, tampered):
+        # Before, the rules took these as missing files, or validate raised BadZipFile.
+        entries = {
+            "pkg/META-INF/reportPackage.json": b'{"documentInfo": {}}' + b" " * 2000,
+            "pkg/reports/report.json": b'{"documentInfo": {}}' + b" " * 2000,
+            "pkg/reports/t.csv": b"datapoint,factValue\n" + b"dp1,1\n" * 5000,
+        }
+        last = entries.pop(tampered)
+        source = _under_declared(tmp_path / "pkg.zip", [*entries.items(), (tampered, last)])
+        with pytest.raises(UnsafeInputError, match="corrupted entry"):
             validate(source)
 
     def test_validate_rejects_an_xml_zip_bomb(self, tmp_path):
