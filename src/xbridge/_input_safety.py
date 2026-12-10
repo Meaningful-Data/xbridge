@@ -68,9 +68,10 @@ def extract_zip(path: Union[str, Path], destination: Union[str, Path]) -> None:
 
 
 def _check_zip_entry(entry: ZipInfo) -> None:
-    name = entry.filename
-    # zipfile already sanitises these on extraction, but only on the platform it runs on:
-    # a backslash or drive letter is a plain character on Linux and a path on Windows.
+    # The raw name: on Windows zipfile turns "\" into "/" in entry.filename, and it cuts
+    # every name at the first NUL. A backslash or drive letter is a plain character on
+    # Linux and a path on Windows, so both are rejected everywhere.
+    name = entry.orig_filename
     if _CONTROL_CHARACTERS.search(name) or "\\" in name or ":" in name or name.startswith("/"):
         raise UnsafeInputError(f"invalid path in ZIP file: {name!r}")
     if any(part in ("", ".", "..") for part in name.rstrip("/").split("/")):
