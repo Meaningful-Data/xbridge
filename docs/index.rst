@@ -113,6 +113,11 @@ For programmatic use, import and use the Python API:
 What's New
 ==========
 
+**Version 2.3.2**
+
+* **Security — untrusted ZIP inputs are checked before they are read**: ``convert_instance``, ``CsvInstance`` and ``validate`` raise the new ``UnsafeInputError`` (a ``ValueError`` subclass) for a ZIP bomb (an entry compressed over 100:1 above 1 MiB, or more than 2 GiB uncompressed in total), more than 10,000 entries, an encrypted entry, a symbolic link, an unsafe path or an unusual compression method. During validation, a corrupted or tampered entry also raises ``UnsafeInputError`` instead of being reported as a missing file. A file that is not a ZIP is still reported by **CSV-001** (#136)
+* **Security — explicit safe XML parser**: XBRL-XML is parsed with no external DTD or entities, no network access and the libxml2 size limits, pinning the lxml >= 5 defaults instead of relying on them (#136)
+
 **Version 2.3.1**
 
 * **xBRL-CSV packages with a UTF-8 BOM**: ``reports/report.json`` is now read with ``utf-8-sig``. Packages whose files start with a byte order mark (as written by Excel and other Windows tools) previously failed structural validation with **CSV-005**, reporting every declared table as an extraneous file (#133)

@@ -129,7 +129,7 @@ Parameters
 
 :raises FileNotFoundError: If the instance file doesn't exist.
 :raises ValueError: If validation fails and ``strict_validation=True`` (``FilingIndicatorValueError`` and ``FactReconciliationError`` are ``ValueError`` subclasses).
-:raises xbridge.exceptions.UnsafeInputError: If a ``.zip`` input could harm the reader (ZIP bomb, too many entries, encrypted entry, symbolic link, unsafe path). Raised before anything is extracted; also a ``ValueError`` subclass.
+:raises xbridge.exceptions.UnsafeInputError: If a ``.zip`` input could harm the reader (ZIP bomb, more than 2 GiB uncompressed in total, too many entries, encrypted entry, symbolic link, unsafe path, unusual compression method). Raised before anything is extracted; also a ``ValueError`` subclass.
 :raises Exception: For other conversion errors (malformed XML, taxonomy issues, etc.).
 
 .. note::

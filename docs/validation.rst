@@ -274,7 +274,7 @@ Parameters
 
 :raises FileNotFoundError: If the file does not exist.
 :raises ValueError: If the file extension is not supported.
-:raises xbridge.exceptions.UnsafeInputError: If a ``.zip`` could harm the reader: more than 10,000 entries, an entry compressed over 100:1 above 1 MiB (ZIP bomb), an encrypted entry, a symbolic link, an unsafe path or an unusual compression method. It is a ``ValueError`` subclass and is raised before any rule reads the ZIP. A file that is not a ZIP at all is still reported as **CSV-001**.
+:raises xbridge.exceptions.UnsafeInputError: If a ``.zip`` could harm the reader: more than 10,000 entries, an entry compressed over 100:1 above 1 MiB or more than 2 GiB uncompressed in total (ZIP bomb), an encrypted entry, a symbolic link, an unsafe path or an unusual compression method. It is a ``ValueError`` subclass and is raised before any rule reads the ZIP. A corrupted or tampered entry (bad CRC, invalid compressed data) also raises it, when a rule reads that entry. A file that is not a ZIP at all is still reported as **CSV-001**.
 
 Integration with Conversion
 ============================
