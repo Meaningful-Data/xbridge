@@ -52,8 +52,6 @@ _GOOD_PARAMS = (
     "refPeriod,2025-12-31\n"
     "baseCurrency,EUR\n"
     "decimalsMonetary,-3\n"
-    "decimalsPercentage,4\n"
-    "decimalsInteger,0\n"
 )
 
 
@@ -631,6 +629,10 @@ class TestCSV027DeclaredParameters:
         params = "name,value\nentityID,LEI1\nrefPeriod,2025-12-31\n"
         assert self._run(params) == []
 
+    def test_good_params_fixture_is_conformant_for_if_tm(self):
+        """_GOOD_PARAMS, shared by the CSV-020..026 tests, must also pass CSV-027."""
+        assert self._run(_GOOD_PARAMS, _IF_TM_EXTENDS) == []
+
     def test_monetary_module_parameters_no_findings(self):
         params = (
             "name,value\nentityID,LEI1\nrefPeriod,2025-12-31\n"
@@ -648,7 +650,10 @@ class TestCSV027DeclaredParameters:
         params = "name,value\nentityID,LEI1\nrefPeriod,2025-12-31\nfoo,1\nbar,2\n"
         findings = self._run(params)
         assert len(findings) == 2
-        assert {"foo" in f.message for f in findings} == {True, False}
+        named = sorted(
+            name for f in findings for name in ("foo", "bar") if f"'{name}'" in f.message
+        )
+        assert named == ["bar", "foo"]
 
     def test_not_reported_without_eba(self):
         params = "name,value\nentityID,LEI1\nfoo,1\n"

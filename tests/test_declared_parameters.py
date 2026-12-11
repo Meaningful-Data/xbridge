@@ -69,7 +69,8 @@ def _taxonomy_zip(tmp_path: Path) -> ZipFile:
             "language": "$baseLanguage",
             "period": "$refPeriod@end",
         },
-        "parameters": {"baseLanguage": "en"},
+        # "defaultOnly" has a default but no $reference: declared only by this object
+        "parameters": {"baseLanguage": "en", "defaultOnly": "x"},
         "tables": {"c_01.00": {"url": "tab/c_01.00.json", "template": "c_01.00"}},
     }
     table_json = {
@@ -107,6 +108,7 @@ def test_taxonomy_loader_declares_parameters_without_column_references(tmp_path:
         "baseLanguage",
         "baseCurrency",
         "decimalsMonetary",
+        "defaultOnly",
     }
 
 
