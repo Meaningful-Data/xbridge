@@ -298,6 +298,12 @@ class TestInfiniteDecimalsEncoding:
 
             with patch("xbridge.converter.Module") as mock_module_class:
                 mock_module = Mock()
+                mock_module.declared_parameters = {
+                    "entityID",
+                    "refPeriod",
+                    "decimalsMonetary",
+                    "decimalsPercentage",
+                }
                 mock_module_class.from_serialized.return_value = mock_module
 
                 with patch("xbridge.converter.index", {"test_module": "test.json"}):

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -19,6 +20,9 @@ class DummyInstance:
 def _converter(instance: DummyInstance, candidates: dict | None = None) -> Converter:
     conv = Converter.__new__(Converter)
     conv.instance = instance  # type: ignore[assignment]
+    conv.module = SimpleNamespace(  # type: ignore[assignment]  # stub of Module for the test
+        declared_parameters={"entityID", "refPeriod", "baseCurrency"}
+    )
     conv._decimals_parameters = {}
     conv._base_currency_candidates = candidates or {}
     return conv

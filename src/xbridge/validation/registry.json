@@ -900,6 +900,16 @@
     "eba_ref": null
   },
   {
+    "code": "CSV-027",
+    "message": "parameters.csv MUST only contain parameters defined by the module: {detail}",
+    "severity": "ERROR",
+    "xml": false,
+    "csv": true,
+    "eba": true,
+    "post_conversion": false,
+    "eba_ref": "Examples › xBRL-CSV reports › b. parameters.csv"
+  },
+  {
     "code": "CSV-030",
     "message": "FilingIndicators.csv MUST exist in the reports/ folder: {detail}",
     "severity": "ERROR",

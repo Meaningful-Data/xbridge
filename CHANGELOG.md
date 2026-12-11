@@ -8,6 +8,12 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 
 ## [Unreleased]
 
+### Added
+- **CSV-027: `parameters.csv` MUST only contain parameters defined by the module**: EBA Filing Rules v5.9 (Examples › xBRL-CSV reports › b. parameters.csv) only allow parameters defined in the taxonomy metadata. The new rule reports an ERROR naming every parameter of `parameters.csv` that the module does not declare (#137).
+
+### Fixed
+- **`parameters.csv` no longer contains parameters the module does not declare**: the converter wrote `baseCurrency` (taken from the first currency unit of the instance) for modules that never reference `$baseCurrency`, such as `p3dh_pillar3_4.4`, `rem_gap_*` or `sbp_rm_*`. Only the parameters declared by the module are now written. `Module` exposes them as `declared_parameters`, read from the taxonomy JSON by the loader and serialized as `parameters`; modules serialized without that field derive them from their variables (#137).
+
 ### Security
 - **Untrusted ZIP inputs are checked before they are read**: conversion (`convert_instance`, `CsvInstance`) and structural validation (`validate`, including XBRL-XML inside a ZIP) now raise the new `UnsafeInputError` (a `ValueError`) for a ZIP with more than 10,000 entries, an entry compressed over 100:1 above 1 MiB or more than 2 GiB uncompressed in total (ZIP bomb), an encrypted entry, a symbolic link, an unsafe path (`..`, absolute, backslash, drive letter, control characters) or a compression method other than stored/deflated. Only the central directory is read, so nothing is decompressed first, and entries are then read in chunks that stop at the size they declare, so an entry that under-declares its size fails its CRC check without being inflated. During validation a corrupted or tampered entry (bad CRC, invalid compressed data) also raises `UnsafeInputError`; before, the rules took it as a missing file and reported nothing, or `validate` raised `BadZipFile`. A file that is not a ZIP is still reported by **CSV-001**.
 - **XBRL-XML is parsed with an explicit safe parser** everywhere conversion and validation read it: no external DTD or entities (an XXE payload is a parse error), no network access, internal entity expansion bounded by libxml2's amplification limit, and the libxml2 size limits (`huge_tree=False`). This pins the lxml >= 5 defaults instead of relying on them, since they have changed between releases.

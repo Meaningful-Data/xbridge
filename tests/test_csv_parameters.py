@@ -611,3 +611,49 @@ class TestCSV026DecimalsValues:
         data = _csv_zip(parameters=None)
         results = _write_and_validate(data)
         assert _findings_for(results, "CSV-026") == []
+
+
+# ── CSV-027: parameters MUST be declared by the module ───────────────
+
+# p3dh_pillar3_4.4 declares neither baseCurrency nor any decimals parameter.
+_P3DH_EXTENDS = "http://www.eba.europa.eu/eu/fr/xbrl/crr/fws/pillar3/4.4/mod/p3dh.json"
+
+
+class TestCSV027DeclaredParameters:
+    def setup_method(self) -> None:
+        _ensure_registered()
+
+    def _run(self, params: str, extends: str = _P3DH_EXTENDS, eba: bool = True) -> list:
+        data = _csv_zip_with_tables(extends, [], parameters=params)
+        return _findings_for(_write_and_validate(data, eba=eba), "CSV-027")
+
+    def test_conformant_parameters_no_findings(self):
+        params = "name,value\nentityID,LEI1\nrefPeriod,2025-12-31\n"
+        assert self._run(params) == []
+
+    def test_monetary_module_parameters_no_findings(self):
+        params = (
+            "name,value\nentityID,LEI1\nrefPeriod,2025-12-31\n"
+            "baseCurrency,EUR\ndecimalsMonetary,-3\n"
+        )
+        assert self._run(params, _IF_TM_EXTENDS) == []
+
+    def test_undeclared_base_currency_is_an_error(self):
+        params = "name,value\nentityID,LEI1\nrefPeriod,2025-12-31\nbaseCurrency,EUR\n"
+        findings = self._run(params)
+        assert len(findings) == 1
+        assert "baseCurrency" in findings[0].message
+
+    def test_one_finding_per_unknown_parameter(self):
+        params = "name,value\nentityID,LEI1\nrefPeriod,2025-12-31\nfoo,1\nbar,2\n"
+        findings = self._run(params)
+        assert len(findings) == 2
+        assert {"foo" in f.message for f in findings} == {True, False}
+
+    def test_not_reported_without_eba(self):
+        params = "name,value\nentityID,LEI1\nfoo,1\n"
+        assert self._run(params, eba=False) == []
+
+    def test_missing_parameters_file_no_finding(self):
+        data = _csv_zip_with_tables(_P3DH_EXTENDS, [], parameters=None)
+        assert _findings_for(_write_and_validate(data), "CSV-027") == []

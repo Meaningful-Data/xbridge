@@ -384,7 +384,7 @@ Module Structure
         ├── xml_taxonomy.py       # XML-070 – XML-072
         ├── csv_package.py        # CSV-001 – CSV-006
         ├── csv_metadata.py       # CSV-010 – CSV-016
-        ├── csv_parameters.py     # CSV-020 – CSV-026
+        ├── csv_parameters.py     # CSV-020 – CSV-027
         ├── csv_filing_indicators.py
         ├── csv_data_tables.py    # CSV-040 – CSV-049
         ├── csv_facts.py          # CSV-050 – CSV-052

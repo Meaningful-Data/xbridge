@@ -1,4 +1,4 @@
-"""CSV-020..CSV-026: Parameters file (parameters.csv) checks."""
+"""CSV-020..CSV-027: Parameters file (parameters.csv) checks."""
 
 from __future__ import annotations
 
@@ -397,3 +397,24 @@ def check_decimals_values_valid(ctx: ValidationContext) -> None:
             else:
                 detail = f"{name}={value!r} is not a valid integer or {CSV_INFINITE_DECIMALS!r}"
             ctx.add_finding(location=_PARAMETERS_CSV, context={"detail": detail})
+
+
+# ── CSV-027 ──────────────────────────────────────────────────────────
+
+
+@rule_impl("CSV-027")
+def check_parameters_declared_by_module(ctx: ValidationContext) -> None:
+    """Only parameters defined by the module's taxonomy metadata may be in parameters.csv."""
+    params = _parse_parameters(ctx)
+    if params is None or ctx.module is None:
+        return  # CSV-020 / module resolution handle
+
+    declared = ctx.module.declared_parameters
+    for name in params:
+        if name not in declared:
+            ctx.add_finding(
+                location=_PARAMETERS_CSV,
+                context={
+                    "detail": f"parameter '{name}' is not defined by module {ctx.module.code}"
+                },
+            )
