@@ -8,6 +8,15 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 
 ## [Unreleased]
 
+### Added
+- **CSV-027: `parameters.csv` MUST only contain parameters defined by the module**: EBA Filing Rules v5.9 (p. 60, Examples › xBRL-CSV reports › b. parameters.csv) only allow parameters defined in the taxonomy metadata. The new rule reports an ERROR naming every parameter of `parameters.csv` that the module does not declare (#137).
+
+### Changed
+- **Validation docs reference the EBA Filing Rules v5.9** (June 2026, EBA/XBRL/2026/06) instead of v5.8, with a link to the official PDF. v5.9 only amends the `parameters.csv` rule on page 60, implemented by CSV-027 (#137).
+
+### Fixed
+- **`parameters.csv` no longer contains parameters the module does not declare**: the converter wrote `baseCurrency` (taken from the first currency unit of the instance) for modules that never reference `$baseCurrency`, such as `p3dh_pillar3_4.4`, `rem_gap_*` or `sbp_rm_*`. Only the parameters declared by the module are now written. `Module` exposes them as `declared_parameters`, read from the taxonomy JSON by the loader and serialized as `parameters`; modules serialized without that field derive them from the `$` references of their variables (or the columns of headers-architecture tables, such as DORA), plus `entityID`, `refPeriod` and `baseLanguage` (#137).
+
 ## [2.3.2] - 2026-12-11
 
 ### Security

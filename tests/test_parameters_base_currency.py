@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -19,6 +20,9 @@ class DummyInstance:
 def _converter(instance: DummyInstance, candidates: dict | None = None) -> Converter:
     conv = Converter.__new__(Converter)
     conv.instance = instance  # type: ignore[assignment]
+    conv.module = SimpleNamespace(  # type: ignore[assignment]  # stub of Module for the test
+        declared_parameters={"entityID", "refPeriod", "baseCurrency"}
+    )
     conv._decimals_parameters = {}
     conv._base_currency_candidates = candidates or {}
     return conv
@@ -42,6 +46,19 @@ def test_parameters_omit_base_currency_when_none(tmp_path: Path) -> None:
     assert "entityID" in names
     assert "refPeriod" in names
     assert "baseCurrency" not in names
+
+
+def test_parameters_omit_undeclared_decimals(tmp_path: Path) -> None:
+    """A decimals parameter the module does not declare is not written (#137)."""
+    conv = _converter(DummyInstance("ENT1", "2024-01-01", None))
+    conv.module.declared_parameters.add("decimalsMonetary")
+    conv._decimals_parameters = {"decimalsMonetary": -3, "decimalsPercentage": 4}
+
+    conv._convert_parameters(tmp_path)
+
+    by_name = {row["name"]: row["value"] for row in _read_parameters(tmp_path / "parameters.csv")}
+    assert by_name["decimalsMonetary"] == "-3"
+    assert "decimalsPercentage" not in by_name
 
 
 def test_parameters_include_base_currency_when_present(tmp_path: Path) -> None:

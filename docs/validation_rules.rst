@@ -25,12 +25,12 @@ Rule Attributes
    :delim: |
 
    **EBA**|Yes / No|When Yes, the rule only runs if the ``eba`` parameter is ``True``.
-   **EBA ref**|Section|Cross-reference to the EBA Filing Rules v5.8 section that this rule implements.
+   **EBA ref**|Section|Cross-reference to the EBA Filing Rules v5.9 section that this rule implements.
    **Post-conv.**|Yes / No|*(CSV only)* When No, the rule is skipped if ``post_conversion`` is ``True``.
 
 Rules with **EBA = No** are standard XBRL 2.1 or xBRL-CSV 1.0 structural
 checks. Rules with **EBA = Yes** are requirements imposed by the EBA Filing
-Rules (v5.8) that go beyond the base XBRL/xBRL-CSV specifications.
+Rules (v5.9) that go beyond the base XBRL/xBRL-CSV specifications.
 
 Input Format Detection
 ======================
@@ -308,6 +308,7 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
    CSV-024|ERROR|Yes|--|No|``baseCurrency`` parameter MUST be present if any fact references base currency.
    CSV-025|ERROR|Yes|--|No|Decimals parameters MUST be present for each type of metric in the package.
    CSV-026|ERROR|Yes|2.18|No|Decimals values MUST be valid integers or the special value ``#none`` (infinity). The xBRL-XML spelling ``INF`` is not valid in xBRL-CSV.
+   CSV-027|ERROR|Yes|FR v5.9 p.60|No|``parameters.csv`` MUST only contain parameters defined by the module (e.g. ``baseCurrency`` is not allowed for a module that never references ``$baseCurrency``).
 
 2.4 Filing Indicators File (FilingIndicators.csv)
 --------------------------------------------------
@@ -470,7 +471,7 @@ The EBA requires submission files to follow a specific naming structure:
 
 ``ReportSubject_Country_FrameworkCodeModuleVersion_Module_ReferenceDate_CreationTimestamp``
 
-See EBA Filing Rules v5.8, "File naming structure for remittance to the EBA"
+See EBA Filing Rules v5.9, "File naming structure for remittance to the EBA"
 (pp. 57--61).
 
 Naming rules EBA-NAME-001 through EBA-NAME-060 validate the file stem and apply

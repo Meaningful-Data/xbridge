@@ -867,13 +867,17 @@ class Converter:
             "refPeriod": self.instance.period,
         }
 
-        # Only include baseCurrency if it is present in the instance
-        base_currency = self._resolve_base_currency()
-        if base_currency is not None:
-            parameters["baseCurrency"] = base_currency
+        # Only parameters declared by the module are allowed (EBA Filing Rules v5.9).
+        declared = self.module.declared_parameters
+
+        if "baseCurrency" in declared:
+            base_currency = self._resolve_base_currency()
+            if base_currency is not None:
+                parameters["baseCurrency"] = base_currency
 
         for data_type, decimals in self._decimals_parameters.items():
-            parameters[data_type] = decimals
+            if data_type in declared:
+                parameters[data_type] = decimals
 
         with open(output_path_parameters, "w", newline="", encoding="utf-8") as fl:
             csv_writer = csv.writer(fl)
