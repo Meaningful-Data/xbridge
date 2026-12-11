@@ -907,7 +907,7 @@
     "csv": true,
     "eba": true,
     "post_conversion": false,
-    "eba_ref": "Examples › xBRL-CSV reports › b. parameters.csv"
+    "eba_ref": "FR v5.9 p.60"
   },
   {
     "code": "CSV-030",
