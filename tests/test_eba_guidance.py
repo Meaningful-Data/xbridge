@@ -254,6 +254,19 @@ class TestGuide003UnusedFactIds:
         )
         assert _run(_xbrl(body), "EBA-GUIDE-003") == []
 
+    def test_element_child_sequence_does_not_mark_fact_id_as_used(self) -> None:
+        """#element(/1/2) points by position, not by ID, so f1 stays unused."""
+        body = _context() + '<eba_met:si1 contextRef="c1" id="f1">text</eba_met:si1>'
+        body += (
+            '<link:footnoteLink xlink:type="extended">'
+            '<link:loc xlink:type="locator" xlink:label="fact" xlink:href="#element(/1/2)"/>'
+            "</link:footnoteLink>"
+        )
+        findings = _run(_xbrl(body), "EBA-GUIDE-003")
+        assert len(findings) == 1
+        assert "unused @id" in findings[0].message
+        assert "id=f1" in findings[0].message
+
     def test_only_local_references_mark_fact_ids_as_used(self) -> None:
         body = _context()
         body += '<eba_met:si1 contextRef="c1" id="f1">first</eba_met:si1>'

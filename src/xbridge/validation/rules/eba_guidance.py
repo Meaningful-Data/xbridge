@@ -256,7 +256,7 @@ def check_unused_fact_ids(ctx: ValidationContext) -> None:
     if flagged:
         n = len(flagged)
         examples = ", ".join(flagged[:5])
-        detail = f"{n} fact(s) with @id: {examples}"
+        detail = f"{n} fact(s) with an unused @id: {examples}"
         if n > 5:
             detail += f" (and {n - 5} more)"
         ctx.add_finding(location="facts", context={"detail": detail})
