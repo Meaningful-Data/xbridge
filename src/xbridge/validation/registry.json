@@ -430,6 +430,16 @@
     "eba_ref": "2.5"
   },
   {
+    "code": "EBA-2.16",
+    "message": "XBRL-XML reports MUST NOT contain duplicate facts: {detail}",
+    "severity": "ERROR",
+    "xml": true,
+    "csv": false,
+    "eba": true,
+    "post_conversion": false,
+    "eba_ref": "2.16"
+  },
+  {
     "code": "EBA-2.16.1",
     "message": "No multi-unit fact sets; facts MUST NOT differ only by unit: {detail}",
     "severity": "ERROR",

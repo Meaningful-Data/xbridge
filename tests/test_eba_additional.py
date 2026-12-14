@@ -1,4 +1,4 @@
-"""Tests for EBA-2.5, EBA-2.16.1, EBA-2.24, EBA-2.25: additional checks."""
+"""Tests for EBA-2.5, EBA-2.16, EBA-2.16.1, EBA-2.24, EBA-2.25: additional checks."""
 
 import importlib
 import io
@@ -7,6 +7,8 @@ import os
 import sys
 import zipfile
 from tempfile import NamedTemporaryFile
+
+import pytest
 
 from xbridge.validation._engine import run_validation
 from xbridge.validation._models import Severity
@@ -87,6 +89,171 @@ def _ensure_registered() -> None:
             importlib.reload(sys.modules[_MOD])
         else:
             importlib.import_module(_MOD)
+
+
+# ===================================================================
+# EBA-2.16 — No duplicate facts (XML)
+# ===================================================================
+
+
+def _context_dims(cid: str, dims: str = "", period: str = "2024-12-31") -> str:
+    """Context with explicit dimensions (``dims`` is the scenario content)."""
+    scenario = f"<xbrli:scenario>{dims}</xbrli:scenario>" if dims else ""
+    return (
+        f'<xbrli:context id="{cid}">'
+        "<xbrli:entity>"
+        '<xbrli:identifier scheme="http://standards.iso.org/iso/17442">529900T8BM49AURSDO55</xbrli:identifier>'
+        "</xbrli:entity>"
+        f"<xbrli:period><xbrli:instant>{period}</xbrli:instant></xbrli:period>"
+        f"{scenario}"
+        "</xbrli:context>"
+    )
+
+
+_DIM_NS = (
+    ' xmlns:xbrldi="http://xbrl.org/2006/xbrldi"'
+    ' xmlns:eba_dim="http://www.eba.europa.eu/xbrl/crr/dict/dim"'
+    ' xmlns:eba_BA="http://www.eba.europa.eu/xbrl/crr/dict/dom/BA"'
+)
+
+
+def _dim(member: str) -> str:
+    return f'<xbrldi:explicitMember dimension="eba_dim:BAS">{member}</xbrldi:explicitMember>'
+
+
+def _xbrl_dims(body: str, root_attrs: str = "") -> bytes:
+    return (
+        f'<?xml version="1.0" encoding="utf-8"?>'
+        f"<xbrli:xbrl {_NS}{_DIM_NS}{root_attrs}>{body}</xbrli:xbrl>"
+    ).encode()
+
+
+class TestEBA216DuplicateFacts:
+    """EBA Filing Rules 2.16 duplicateFactXBRL-XML."""
+
+    def setup_method(self) -> None:
+        _ensure_registered()
+
+    def test_no_duplicates_no_findings(self) -> None:
+        xml = _xbrl(_unit() + _context() + _fact("eba_met:ei1") + _fact("eba_met:ei2"))
+        assert _run(xml, "EBA-2.16") == []
+
+    def test_same_value_is_duplicate(self) -> None:
+        xml = _xbrl(_unit() + _context() + _fact(value="100") + _fact(value="100"))
+        findings = _run(xml, "EBA-2.16")
+        assert len(findings) == 1
+        assert findings[0].severity == Severity.ERROR
+        assert "'ei1' is reported 2 times" in findings[0].message
+
+    def test_different_value_and_decimals_is_duplicate(self) -> None:
+        """Value and @decimals do not make facts distinct."""
+        other = '<eba_met:ei1 contextRef="c1" unitRef="u1" decimals="-3">999</eba_met:ei1>'
+        xml = _xbrl(_unit() + _context() + _fact(value="100") + other)
+        assert len(_run(xml, "EBA-2.16")) == 1
+
+    def test_equal_contexts_with_different_ids_are_duplicates(self) -> None:
+        """Dimensionally equivalent contexts count, not context ids."""
+        body = (
+            _unit()
+            + _context_dims("c1", _dim("eba_BA:x6"))
+            + _context_dims("c2", _dim("eba_BA:x6"))
+            + _fact(ctx="c1")
+            + _fact(ctx="c2")
+        )
+        findings = _run(_xbrl_dims(body), "EBA-2.16")
+        assert len(findings) == 1
+        assert "c1, c2" in findings[0].message
+
+    def test_u_equal_units_with_different_ids_are_duplicates(self) -> None:
+        body = _unit("u1") + _unit("u2") + _context() + _fact(unit="u1") + _fact(unit="u2")
+        assert len(_run(_xbrl(body), "EBA-2.16")) == 1
+
+    def test_different_dimensions_not_duplicates(self) -> None:
+        body = (
+            _unit()
+            + _context_dims("c1", _dim("eba_BA:x6"))
+            + _context_dims("c2", _dim("eba_BA:x7"))
+            + _fact(ctx="c1")
+            + _fact(ctx="c2")
+        )
+        assert _run(_xbrl_dims(body), "EBA-2.16") == []
+
+    @pytest.mark.parametrize(
+        "other",
+        [
+            _context_dims("c2", period="2023-12-31"),
+            _context_dims("c2").replace("529900T8BM49AURSDO55", "959800QRSTUVWXYZ0001"),
+        ],
+        ids=["period", "entity"],
+    )
+    def test_entity_and_period_not_compared(self, other: str) -> None:
+        """Only dimensions count; a second period or entity is XML-032/XML-033."""
+        body = _unit() + _context_dims("c1") + other + _fact(ctx="c1") + _fact(ctx="c2")
+        assert len(_run(_xbrl_dims(body), "EBA-2.16")) == 1
+
+    def test_different_units_left_to_eba_2161(self) -> None:
+        """Facts differing only by unit are EBA-2.16.1, not duplicates."""
+        body = (
+            _unit("u1")
+            + _unit("u2", "iso4217:USD")
+            + _context()
+            + _fact(unit="u1")
+            + _fact(unit="u2")
+        )
+        assert _run(_xbrl(body), "EBA-2.16") == []
+
+    def test_string_duplicates(self) -> None:
+        body = _context() + _fact_no_unit(value="a") + _fact_no_unit(value="b")
+        assert len(_run(_xbrl(body), "EBA-2.16")) == 1
+
+    def test_strings_with_different_lang_not_duplicates(self) -> None:
+        body = (
+            _context()
+            + '<eba_met:si1 contextRef="c1" xml:lang="en">text</eba_met:si1>'
+            + '<eba_met:si1 contextRef="c1" xml:lang="es">texto</eba_met:si1>'
+        )
+        assert _run(_xbrl(body), "EBA-2.16") == []
+
+    def test_inherited_lang_equals_explicit_lang(self) -> None:
+        """The effective xml:lang counts: inherited from the root or set on the fact."""
+        body = (
+            _context()
+            + '<eba_met:si1 contextRef="c1">text</eba_met:si1>'
+            + '<eba_met:si1 contextRef="c1" xml:lang="en">text</eba_met:si1>'
+        )
+        assert len(_run(_xbrl_dims(body, ' xml:lang="en"'), "EBA-2.16")) == 1
+
+    def test_one_finding_per_duplicate_set(self) -> None:
+        body = (
+            _unit()
+            + _context()
+            + _fact("eba_met:ei1")
+            + _fact("eba_met:ei1")
+            + _fact("eba_met:ei1")
+            + _fact("eba_met:ei2")
+            + _fact("eba_met:ei2")
+        )
+        findings = _run(_xbrl(body), "EBA-2.16")
+        assert len(findings) == 2
+        assert any("'ei1' is reported 3 times" in f.message for f in findings)
+
+    def test_facts_without_context_skipped(self) -> None:
+        no_ctx = "<eba_met:si1>text</eba_met:si1>"
+        xml = _xbrl(_context() + no_ctx + no_ctx)
+        assert _run(xml, "EBA-2.16") == []
+
+    def test_malformed_xml_no_findings(self) -> None:
+        assert _run(b"not xml", "EBA-2.16") == []
+
+    def test_not_reported_without_eba(self) -> None:
+        xml = _xbrl(_unit() + _context() + _fact() + _fact())
+        with NamedTemporaryFile(suffix=".xbrl", delete=False) as tmp:
+            tmp.write(xml)
+        try:
+            results = run_validation(tmp.name, eba=False)
+        finally:
+            os.unlink(tmp.name)
+        assert [r for r in results if r.rule_id == "EBA-2.16"] == []
 
 
 # ===================================================================

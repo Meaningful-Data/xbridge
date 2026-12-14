@@ -225,6 +225,7 @@ Structural and compliance checks on xBRL-XML instances.
    :delim: |
 
    EBA-2.5|WARNING|Yes|2.5|XML comments are ignored; data SHOULD only appear in contexts, units, and facts. *(xmlCommentPresent)*
+   EBA-2.16|ERROR|Yes|2.16|XBRL-XML reports MUST NOT contain duplicate facts: same concept, dimensions and unit (and ``xml:lang`` for non-numeric facts), whatever their value or ``@decimals``. *(duplicateFactXBRL-XML)*
    EBA-2.16.1|ERROR|Yes|2.16|No multi-unit fact sets; facts MUST NOT differ only by unit. *(factsDifferingOnlyByUnit)*
    EBA-2.24|ERROR|Yes|2.24|Monetary units MUST be basic ISO 4217 without scaling. *(nonBasicMonetaryUnit)*
    EBA-2.25|WARNING|Yes|2.25|Footnotes are ignored. ``link:footnoteLink`` SHOULD NOT be present. *(footnotePresent)*
@@ -574,11 +575,11 @@ Rule Coverage Summary
    :delim: |
 
    XML-only format rules|34|XML-001 -- XML-072
-   XML-only EBA rules|7|EBA-2.5, EBA-2.25, EBA-GUIDE-001, -003, -005, -006
+   XML-only EBA rules|8|EBA-2.5, EBA-2.16, EBA-2.25, EBA-GUIDE-001, -003, -005, -006
    CSV-only format rules|40|CSV-001 -- CSV-062
    Shared EBA rules|17|EBA-ENTITY, EBA-DEC, EBA-CUR, EBA-UNIT, EBA-REP, EBA-2.16.1, EBA-2.24, EBA-GUIDE-002/-004/-007
    Submission naming rules|14|EBA-NAME-001 -- EBA-NAME-071
-   **Total unique rules**|**98 + 14 naming**|
+   **Total unique rules**|**99 + 14 naming**|
 
 Effective rules per format:
 
@@ -587,6 +588,6 @@ Effective rules per format:
    :widths: 10, 10, 80
    :delim: |
 
-   XML|58|34 XML-only + 7 XML-only EBA + 17 shared EBA
+   XML|59|34 XML-only + 8 XML-only EBA + 17 shared EBA
    CSV|57|40 CSV-only + 17 shared EBA
    Naming|14|Applied to both formats when ``eba=True``
