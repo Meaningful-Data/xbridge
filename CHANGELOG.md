@@ -16,6 +16,7 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 
 ### Fixed
 - **`parameters.csv` no longer contains parameters the module does not declare**: the converter wrote `baseCurrency` (taken from the first currency unit of the instance) for modules that never reference `$baseCurrency`, such as `p3dh_pillar3_4.4`, `rem_gap_*` or `sbp_rm_*`. Only the parameters declared by the module are now written. `Module` exposes them as `declared_parameters`, read from the taxonomy JSON by the loader and serialized as `parameters`; modules serialized without that field derive them from the `$` references of their variables (or the columns of headers-architecture tables, such as DORA), plus `entityID`, `refPeriod` and `baseLanguage` (#137).
+- **EBA-GUIDE-003** now warns only about fact IDs unused by local XLinks. A footnote locator pointing to a fact no longer triggers an unused ID warning. The rule registry and validation tables now cite the correct sections of EBA Filing Rules v5.9 for EBA-GUIDE-002 through EBA-GUIDE-007 and EBA-2.16.1 (#142).
 
 ## [2.3.2] - 2026-12-11
 
