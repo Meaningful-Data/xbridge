@@ -11,6 +11,41 @@ from zipfile import ZipFile
 
 import pandas as pd
 
+# EBA framework-level parameters referenced by the dimensions of every EBA module, but not
+# kept in the serialized module JSON (see ``Module.declared_parameters``).
+_FRAMEWORK_PARAMETERS = frozenset({"entityID", "refPeriod", "baseLanguage"})
+
+
+def _collect_parameter_refs(node: Any, found: Set[str]) -> None:
+    """Adds to ``found`` every ``$name`` / ``$name@suffix`` string value in ``node``."""
+    if isinstance(node, str):
+        if node.startswith("$") and len(node) > 1:
+            found.add(node[1:].split("@", 1)[0])
+    elif isinstance(node, dict):
+        for value in node.values():
+            _collect_parameter_refs(value, found)
+    elif isinstance(node, (list, tuple)):
+        for value in node:
+            _collect_parameter_refs(value, found)
+
+
+def declared_parameters_in_json(document: Dict[str, Any]) -> Set[str]:
+    """Returns the parameter names referenced in a module or table JSON of the taxonomy.
+
+    References to the columns of the same table template (e.g. ``"$unit"``) are not
+    parameters and are excluded.
+    """
+    found: Set[str] = set()
+    _collect_parameter_refs({k: v for k, v in document.items() if k != "tableTemplates"}, found)
+    templates = document.get("tableTemplates", {})
+    if isinstance(templates, dict):
+        for template in templates.values():
+            refs: Set[str] = set()
+            _collect_parameter_refs(template, refs)
+            columns = template.get("columns", {}) if isinstance(template, dict) else {}
+            found |= refs - set(columns)
+    return found
+
 
 class Module:
     """Class representing an XBRL Module.
@@ -38,6 +73,7 @@ class Module:
         tables: Optional[List[Table]] = None,
         from_date: Optional[str] = None,
         to_date: Optional[str] = None,
+        declared_parameters: Optional[Set[str]] = None,
     ) -> None:
         self.code: Optional[str] = code
         self.url: Optional[str] = url
@@ -49,6 +85,9 @@ class Module:
         self.to_date: Optional[str] = to_date
         self.taxonomy_module_path: Optional[str] = None
         self.module_json_setup: Optional[Dict[str, Any]] = None
+        self._declared_parameters: Optional[Set[str]] = (
+            set(declared_parameters) if declared_parameters is not None else None
+        )
 
         if url is None:
             url = ""
@@ -76,6 +115,41 @@ class Module:
     @property
     def architecture(self) -> str:
         return self.tables[0].architecture
+
+    @property
+    def declared_parameters(self) -> Set[str]:
+        """Names of the parameters the module defines (the only ones allowed in parameters.csv).
+
+        When the module was loaded from a taxonomy, or from a serialized file carrying a
+        ``"parameters"`` list, that set is returned. Modules serialized before that field
+        existed do not keep the module-level JSON, so the set is derived from the serialized
+        data instead: the EBA framework parameters (``entityID``, ``refPeriod``,
+        ``baseLanguage``), ``baseCurrency`` when a variable takes its unit from it, and every
+        ``$decimals...`` parameter used by the variables' attributes (or the columns of
+        headers-architecture tables).
+        """
+        if self._declared_parameters is not None:
+            return set(self._declared_parameters)
+        found: Set[str] = set(_FRAMEWORK_PARAMETERS)
+        for table in self.tables:
+            for variable in table.variables:
+                _collect_parameter_refs(variable.dimensions, found)
+                _collect_parameter_refs(variable._attributes, found)
+            # Headers-architecture tables keep their columns instead of variables.
+            _collect_parameter_refs(table.columns, found)
+        # "$unit" is a column reference in old modules, never a parameter.
+        found.discard("unit")
+        return found
+
+    def _compute_declared_parameters(self) -> None:
+        """Computes the declared parameters from the module and table taxonomy JSONs."""
+        declared: Set[str] = set()
+        if self.module_json_setup:
+            declared |= declared_parameters_in_json(self.module_json_setup)
+            declared |= set(self.module_json_setup.get("parameters", {}))
+        for table in self.tables:
+            declared |= declared_parameters_in_json(table.table_setup_json)
+        self._declared_parameters = declared
 
     @staticmethod
     def is_relative_url(url: str) -> bool:
@@ -155,6 +229,8 @@ class Module:
         if self.from_date is not None:
             result["from"] = self.from_date
             result["to"] = self.to_date
+        if self._declared_parameters is not None:
+            result["parameters"] = sorted(self._declared_parameters)
         result["tables"] = [tab.to_dict() for tab in self.tables]
         return result
 
@@ -171,6 +247,7 @@ class Module:
         obj.extract_reference_dates()
         obj._get_all_table_paths()
         obj.extract_tables(zip_file)
+        obj._compute_declared_parameters()
 
         return obj
 
@@ -189,7 +266,15 @@ class Module:
         from_date = module_dict.pop("from", None)
         to_date = module_dict.pop("to", None)
 
-        obj = cls(**module_dict, tables=tables, from_date=from_date, to_date=to_date)
+        parameters = module_dict.pop("parameters", None)
+
+        obj = cls(
+            **module_dict,
+            tables=tables,
+            from_date=from_date,
+            to_date=to_date,
+            declared_parameters=set(parameters) if parameters is not None else None,
+        )
 
         return obj
 

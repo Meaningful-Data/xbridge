@@ -113,6 +113,10 @@ For programmatic use, import and use the Python API:
 What's New
 ==========
 
+**Unreleased**
+
+* **New validation rule CSV-027** (ERROR, CSV, EBA): ``parameters.csv`` MUST only contain the parameters defined by the module, as required by the EBA Filing Rules v5.9 (Examples › xBRL-CSV reports › b. parameters.csv). Each parameter the module does not declare (e.g. ``baseCurrency`` in ``p3dh_pillar3_4.4``) is reported by name (#137)
+
 **Version 2.3.2**
 
 * **Security — untrusted ZIP inputs are checked before they are read**: ``convert_instance``, ``CsvInstance`` and ``validate`` raise the new ``UnsafeInputError`` (a ``ValueError`` subclass) for a ZIP bomb (an entry compressed over 100:1 above 1 MiB, or more than 2 GiB uncompressed in total), more than 10,000 entries, an encrypted entry, a symbolic link, an unsafe path or an unusual compression method. During validation, a corrupted or tampered entry also raises ``UnsafeInputError`` instead of being reported as a missing file. A file that is not a ZIP is still reported by **CSV-001** (#136)
