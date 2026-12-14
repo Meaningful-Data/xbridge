@@ -516,6 +516,11 @@ class TestCSV026DecimalsValues:
         results = _write_and_validate(_csv_zip())
         assert _findings_for(results, "CSV-026") == []
 
+    def test_valid_positive_integer(self):
+        params = "name,value\nentityID,X\nrefPeriod,2025-12-31\ndecimalsPercentage,4\n"
+        results = _write_and_validate(_csv_zip(params))
+        assert _findings_for(results, "CSV-026") == []
+
     def test_valid_none_special_value(self):
         """'#none' is the xBRL-CSV encoding of infinite precision (REC 3.1.9)."""
         params = "name,value\nentityID,X\nrefPeriod,2025-12-31\ndecimalsMonetary,#none\n"

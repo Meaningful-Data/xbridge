@@ -155,3 +155,13 @@ def test_serialized_without_parameters_and_without_monetary_has_no_base_currency
         "baseLanguage",
         "decimalsPercentage",
     }
+
+
+def test_serialized_headers_architecture_module_derives_parameters_from_columns() -> None:
+    """Headers-architecture tables (DORA) keep columns instead of variables."""
+    path = Path(__file__).parents[1] / "src" / "xbridge" / "modules" / "dora_dora_4.2.json"
+    module = Module.from_serialized(path)
+
+    assert "parameters" not in json.loads(path.read_text(encoding="utf-8"))
+    assert all(not table.variables for table in module.tables)
+    assert {"baseCurrency", "decimalsMonetary", "decimalsInteger"} <= module.declared_parameters
