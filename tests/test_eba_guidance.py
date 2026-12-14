@@ -244,7 +244,7 @@ class TestGuide003UnusedFactIds:
         assert findings[0].severity == Severity.WARNING
         assert "f1" in findings[0].message
 
-    @pytest.mark.parametrize("href", ["#f1", "#element(f1)", "#f%31"])
+    @pytest.mark.parametrize("href", ["#f1", "#element(f1)", "#f%31", " #f1 "])
     def test_fact_id_used_by_footnote(self, href: str) -> None:
         body = _context() + '<eba_met:si1 contextRef="c1" id="f1">text</eba_met:si1>'
         body += (
