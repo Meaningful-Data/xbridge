@@ -339,7 +339,7 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
    CSV-043|ERROR|No|--|No|Each row MUST contain the same number of fields as the header.
    CSV-044|ERROR|Yes|--|No|Key columns MUST contain a value for each reported fact.
    CSV-045|ERROR|Yes|--|No|Special values (``#empty``, ``#none``, ``#nil``, any value starting with ``#``) MUST NOT be used in fact or key columns.
-   CSV-046|ERROR|Yes|--|No|The "Decimals Suffix" feature MUST NOT be used; decimals MUST come from ``parameters.csv``.
+   CSV-046|ERROR|Yes|Examples › xBRL-CSV reports extra rules › 1)|No|The "Decimals Suffix" feature MUST NOT be used in fact values (e.g. ``78920030d-4``); decimals MUST come from ``parameters.csv``.
    CSV-047|ERROR|No|--|No|Strings containing commas, linefeeds, or double quotes MUST be enclosed in double quotes, with internal double quotes escaped by doubling.
    CSV-049|ERROR|Yes|--|No|Data tables for non-reported templates (filing indicator = false) MUST NOT exist.
 

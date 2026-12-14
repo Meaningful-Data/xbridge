@@ -1037,7 +1037,7 @@
     "csv": true,
     "eba": true,
     "post_conversion": false,
-    "eba_ref": null
+    "eba_ref": "Examples › xBRL-CSV reports extra rules › 1)"
   },
   {
     "code": "CSV-047",
