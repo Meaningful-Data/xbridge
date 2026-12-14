@@ -122,7 +122,7 @@ Structural and compliance checks on xBRL-XML instances.
    :widths: 10, 10, 5, 8, 67
    :delim: |
 
-   XML-040|ERROR|Yes|2.17|The ``@decimals`` attribute MUST be used (not ``@precision``). *(precisionUsed)*
+   XML-040|ERROR|Yes|2.17, 2.18|The accuracy of numeric facts MUST be expressed with ``@decimals``: ``@precision`` MUST NOT be used, and a numeric fact without ``@decimals`` is reported. *(precisionUsed, missingDecimalsAttribute)*
    XML-041|ERROR|No|--|The ``@decimals`` value MUST be a valid integer, "INF", or absent for non-numeric.
    XML-042|ERROR|Yes|2.19|``@xsi:nil`` MUST NOT be used on facts. *(nilUsed)*
    XML-043|ERROR|Yes|2.19|String-type facts MUST NOT be empty. *(emptyUsed)*
