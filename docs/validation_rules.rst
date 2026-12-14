@@ -25,12 +25,12 @@ Rule Attributes
    :delim: |
 
    **EBA**|Yes / No|When Yes, the rule only runs if the ``eba`` parameter is ``True``.
-   **EBA ref**|Section|Cross-reference to the EBA Filing Rules v5.8 section that this rule implements.
+   **EBA ref**|Section|Cross-reference to the EBA Filing Rules v5.9 section that this rule implements.
    **Post-conv.**|Yes / No|*(CSV only)* When No, the rule is skipped if ``post_conversion`` is ``True``.
 
 Rules with **EBA = No** are standard XBRL 2.1 or xBRL-CSV 1.0 structural
 checks. Rules with **EBA = Yes** are requirements imposed by the EBA Filing
-Rules (v5.8) that go beyond the base XBRL/xBRL-CSV specifications.
+Rules (v5.9) that go beyond the base XBRL/xBRL-CSV specifications.
 
 Input Format Detection
 ======================
@@ -225,7 +225,7 @@ Structural and compliance checks on xBRL-XML instances.
    :delim: |
 
    EBA-2.5|WARNING|Yes|2.5|XML comments are ignored; data SHOULD only appear in contexts, units, and facts. *(xmlCommentPresent)*
-   EBA-2.16.1|ERROR|Yes|2.16|No multi-unit fact sets; facts MUST NOT differ only by unit. *(factsDifferingOnlyByUnit)*
+   EBA-2.16.1|ERROR|Yes|2.16.1|No multi-unit fact sets; facts MUST NOT differ only by unit. *(factsDifferingOnlyByUnit)*
    EBA-2.24|ERROR|Yes|2.24|Monetary units MUST be basic ISO 4217 without scaling. *(nonBasicMonetaryUnit)*
    EBA-2.25|WARNING|Yes|2.25|Footnotes are ignored. ``link:footnoteLink`` SHOULD NOT be present. *(footnotePresent)*
 
@@ -238,12 +238,12 @@ Structural and compliance checks on xBRL-XML instances.
    :delim: |
 
    EBA-GUIDE-001|WARNING|Yes|3.4|Unused namespace prefixes SHOULD NOT be declared. *(unusedNamespacePrefix)*
-   EBA-GUIDE-002|WARNING|Yes|3.4|Namespace prefixes SHOULD mirror canonical prefixes. *(notRecommendedNamespacePrefix)*
-   EBA-GUIDE-003|WARNING|Yes|3.4|Unused ``@id`` on facts SHOULD NOT be present. *(unusedFactId)*
-   EBA-GUIDE-004|WARNING|Yes|3.4|String values SHOULD be as short as possible. *(excessiveStringLength)*
-   EBA-GUIDE-005|WARNING|Yes|3.4|Namespace declarations SHOULD be on the document element only. *(unexpectedNamespaceDeclarations)*
-   EBA-GUIDE-006|WARNING|Yes|3.4|Avoid multiple prefix declarations for the same namespace. *(multiplePrefixForNamespace)*
-   EBA-GUIDE-007|WARNING|Yes|3.4|String facts and domain values SHOULD NOT start/end with whitespace. *(leadingOrTrailingSpacesInText)*
+   EBA-GUIDE-002|WARNING|Yes|3.5|Namespace prefixes SHOULD mirror canonical prefixes. *(notRecommendedNamespacePrefix)*
+   EBA-GUIDE-003|WARNING|Yes|3.7|Unused ``@id`` on facts SHOULD NOT be present. *(unusedFactId)*
+   EBA-GUIDE-004|WARNING|Yes|3.8|String values SHOULD be as short as possible. *(excessiveStringLength)*
+   EBA-GUIDE-005|WARNING|Yes|3.9|Namespace declarations SHOULD be on the document element only. *(unexpectedNamespaceDeclarations)*
+   EBA-GUIDE-006|WARNING|Yes|3.10|Avoid multiple prefix declarations for the same namespace. *(multiplePrefixForNamespace)*
+   EBA-GUIDE-007|WARNING|Yes|3.11|String facts and domain values SHOULD NOT start/end with whitespace. *(leadingOrTrailingSpacesInText)*
 
 1.16 Module Applicability
 --------------------------
@@ -432,7 +432,7 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
    :widths: 12, 8, 5, 8, 8, 59
    :delim: |
 
-   EBA-2.16.1|ERROR|Yes|2.16|Yes|No multi-unit fact sets. *(factsDifferingOnlyByUnit)*
+   EBA-2.16.1|ERROR|Yes|2.16.1|Yes|No multi-unit fact sets. *(factsDifferingOnlyByUnit)*
    EBA-2.24|ERROR|Yes|2.24|Yes|Monetary units MUST be basic ISO 4217, no scaling.
 
 2.14 Guidance
@@ -443,9 +443,9 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
    :widths: 15, 8, 5, 8, 8, 56
    :delim: |
 
-   EBA-GUIDE-002|WARNING|Yes|3.4|Yes|Namespace prefixes SHOULD mirror canonical prefixes. *(notRecommendedNamespacePrefix)*
-   EBA-GUIDE-004|WARNING|Yes|3.4|Yes|String values SHOULD be as short as possible. *(excessiveStringLength)*
-   EBA-GUIDE-007|WARNING|Yes|3.4|Yes|String facts and domain values SHOULD NOT start/end with whitespace. *(leadingOrTrailingSpacesInText)*
+   EBA-GUIDE-002|WARNING|Yes|3.5|Yes|Namespace prefixes SHOULD mirror canonical prefixes. *(notRecommendedNamespacePrefix)*
+   EBA-GUIDE-004|WARNING|Yes|3.8|Yes|String values SHOULD be as short as possible. *(excessiveStringLength)*
+   EBA-GUIDE-007|WARNING|Yes|3.11|Yes|String facts and domain values SHOULD NOT start/end with whitespace. *(leadingOrTrailingSpacesInText)*
 
 2.15 Module Applicability
 --------------------------
@@ -470,7 +470,7 @@ The EBA requires submission files to follow a specific naming structure:
 
 ``ReportSubject_Country_FrameworkCodeModuleVersion_Module_ReferenceDate_CreationTimestamp``
 
-See EBA Filing Rules v5.8, "File naming structure for remittance to the EBA"
+See EBA Filing Rules v5.9, "File naming structure for remittance to the EBA"
 (pp. 57--61).
 
 Naming rules EBA-NAME-001 through EBA-NAME-060 validate the file stem and apply

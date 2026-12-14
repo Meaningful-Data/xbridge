@@ -8,6 +8,8 @@ import sys
 import zipfile
 from tempfile import NamedTemporaryFile
 
+import pytest
+
 from xbridge.validation._engine import run_validation
 from xbridge.validation._models import Severity
 from xbridge.validation._registry import _impl_registry
@@ -241,6 +243,32 @@ class TestGuide003UnusedFactIds:
         assert len(findings) == 1
         assert findings[0].severity == Severity.WARNING
         assert "f1" in findings[0].message
+
+    @pytest.mark.parametrize("href", ["#f1", "#element(f1)", "#f%31"])
+    def test_fact_id_used_by_footnote(self, href: str) -> None:
+        body = _context() + '<eba_met:si1 contextRef="c1" id="f1">text</eba_met:si1>'
+        body += (
+            '<link:footnoteLink xlink:type="extended">'
+            f'<link:loc xlink:type="locator" xlink:label="fact" xlink:href="{href}"/>'
+            "</link:footnoteLink>"
+        )
+        assert _run(_xbrl(body), "EBA-GUIDE-003") == []
+
+    def test_only_local_references_mark_fact_ids_as_used(self) -> None:
+        body = _context()
+        body += '<eba_met:si1 contextRef="c1" id="f1">first</eba_met:si1>'
+        body += '<eba_met:si2 contextRef="c1" id="f2">second</eba_met:si2>'
+        body += (
+            '<link:footnoteLink xlink:type="extended">'
+            '<link:loc xlink:type="locator" xlink:label="a" xlink:href="#f1"/>'
+            '<link:loc xlink:type="locator" xlink:label="b" xlink:href="other.xbrl#f2"/>'
+            "</link:footnoteLink>"
+        )
+        findings = _run(_xbrl(body), "EBA-GUIDE-003")
+        assert len(findings) == 1
+        assert "1 fact(s)" in findings[0].message
+        assert "id=f2" in findings[0].message
+        assert "id=f1" not in findings[0].message
 
     def test_multiple_facts_with_id(self) -> None:
         body = _context() + _unit()

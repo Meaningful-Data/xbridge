@@ -8,6 +8,9 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 
 ## [Unreleased]
 
+### Fixed
+- **EBA-GUIDE-003** now warns only about fact IDs unused by local XLinks. A footnote locator pointing to a fact no longer triggers an unused ID warning. The rule registry and validation tables now cite the correct sections of EBA Filing Rules v5.9 for EBA-GUIDE-002 through EBA-GUIDE-007 and EBA-2.16.1 (#142).
+
 ## [2.3.2] - 2026-12-11
 
 ### Security
