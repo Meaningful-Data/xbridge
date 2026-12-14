@@ -576,10 +576,10 @@ Rule Coverage Summary
 
    XML-only format rules|34|XML-001 -- XML-072
    XML-only EBA rules|8|EBA-2.5, EBA-2.25, EBA-ENTITY-003, EBA-GUIDE-001, -003, -005, -006
-   CSV-only format rules|40|CSV-001 -- CSV-062
+   CSV-only format rules|41|CSV-001 -- CSV-062
    Shared EBA rules|17|EBA-ENTITY, EBA-DEC, EBA-CUR, EBA-UNIT, EBA-REP, EBA-2.16.1, EBA-2.24, EBA-GUIDE-002/-004/-007
-   Submission naming rules|14|EBA-NAME-001 -- EBA-NAME-071
-   **Total unique rules**|**99 + 14 naming**|
+   Submission naming rules|13|EBA-NAME-001 -- EBA-NAME-071
+   **Total unique rules**|**100 + 13 naming**|
 
 Effective rules per format:
 
@@ -589,5 +589,5 @@ Effective rules per format:
    :delim: |
 
    XML|59|34 XML-only + 8 XML-only EBA + 17 shared EBA
-   CSV|57|40 CSV-only + 17 shared EBA
-   Naming|14|Applied to both formats when ``eba=True``
+   CSV|58|41 CSV-only + 17 shared EBA
+   Naming|13|Applied to both formats when ``eba=True``
