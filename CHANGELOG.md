@@ -8,6 +8,16 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 
 ## [Unreleased]
 
+### Added
+- **EBA-ENTITY-003** (XML, WARNING): the legacy LEI scheme `http://standard.iso.org/iso/17442` (missing "s"), still accepted by the EBA, is reported with the correct form `http://standards.iso.org/iso/17442` (Filing Rules 3.6, incorrectLeiScheme) (#138).
+
+### Changed
+- **EBA-ENTITY-002** now checks the reporting subject rules of Filing Rules 3.6: uppercase; a bare LEI requires the LEI scheme and a value with a suffix (`.CON`, `.IND`, ...) requires the `rs` scheme (before, `LEI.CON` under the LEI scheme was accepted and `rs` values were not checked); and, from reference date 2022-12-31, modules without `_con`/`_ind` in their name require the dot qualifier. Datasets that used a suffix under the LEI scheme or a bare LEI on those modules now get an error (#138).
+- **EBA-ENTITY-001** accepts the legacy LEI scheme `http://standard.iso.org/iso/17442` (#138).
+
+### Fixed
+- **Legacy LEI scheme in conversion**: an instance using `http://standard.iso.org/iso/17442` is now converted with `entityID` `lei:<LEI>`; before it emitted `IdentifierPrefixWarning` and wrote `rs:<LEI>` (#138).
+
 ## [2.3.2] - 2026-12-11
 
 ### Security

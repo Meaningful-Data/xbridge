@@ -328,6 +328,8 @@ class Instance:
         entity_prefix_mapping = {
             "https://eurofiling.info/eu/rs": "rs",
             "http://standards.iso.org/iso/17442": "lei",
+            # Historic error still accepted by the EBA (incorrectLeiScheme).
+            "http://standard.iso.org/iso/17442": "lei",
         }
 
         if self._identifier_prefix not in entity_prefix_mapping:
