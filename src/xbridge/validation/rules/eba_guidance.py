@@ -4,8 +4,8 @@ EBA-GUIDE-002, EBA-GUIDE-004 and EBA-GUIDE-007 are shared rules with
 both XML and CSV implementations.  The remaining rules (001, 003, 005,
 006) are XML-only.
 
-EBA-GUIDE-001, 005, and 006 all need a full tree traversal.  A
-**single-pass** scan collects data for all three rules and caches
+EBA-GUIDE-001, 003, 005, and 006 all need a full tree traversal.  A
+**single-pass** scan collects data for all four rules and caches
 the result per root.
 """
 
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 from typing import Any, Dict, List, Optional, Set, Tuple
+from urllib.parse import unquote
 
 from lxml import etree
 
@@ -48,6 +49,8 @@ _CANONICAL_PREFIXES: Dict[str, str] = {
 # Threshold for "excessive" string length (EBA-GUIDE-004).
 _EXCESSIVE_STRING_LENGTH = 10_000
 
+_XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -71,17 +74,30 @@ def _canonical_prefix_for_uri(uri: str) -> Optional[str]:
     return None
 
 
+def _local_xlink_id(href: str) -> Optional[str]:
+    """Read a same-document XBRL pointer, either #id or #element(id)."""
+    href = href.strip()
+    if not href.startswith("#"):
+        return None
+    fragment = unquote(href[1:])
+    if fragment.startswith("element(") and fragment.endswith(")"):
+        return fragment[8:-1]
+    return fragment
+
+
 # ---------------------------------------------------------------------------
-# Single-pass namespace scan for GUIDE-001, 005, 006
+# Single-pass namespace and reference scan for GUIDE-001, 003, 005, 006
 # ---------------------------------------------------------------------------
 class _NsScanResult:
-    """Data collected in one pass over every element for namespace checks."""
+    """Namespace declarations and references collected in one pass over the tree."""
 
-    __slots__ = ("used_uris", "local_decl_elements", "uri_to_prefixes")
+    __slots__ = ("used_uris", "referenced_ids", "local_decl_elements", "uri_to_prefixes")
 
     def __init__(self) -> None:
         # GUIDE-001: namespace URIs actually used in tags/attrs/QName values
         self.used_uris: Set[str] = set()
+        # GUIDE-003: IDs referenced by same-document XLinks
+        self.referenced_ids: Set[str] = set()
         # GUIDE-005: (tag_label, sorted_prefix_list_str) for non-root local decls
         self.local_decl_elements: List[Tuple[str, str]] = []
         # GUIDE-006: URI → set of prefixes declared anywhere
@@ -93,7 +109,7 @@ _last_ns_scan: Optional[Tuple[etree._Element, _NsScanResult]] = None
 
 
 def _ns_scan(root: etree._Element) -> _NsScanResult:
-    """Single-pass scan collecting namespace data for GUIDE-001/005/006; cached per *root*."""
+    """Collect namespace and reference data once per root."""
     global _last_ns_scan  # noqa: PLW0603
     if _last_ns_scan is not None and _last_ns_scan[0] is root:
         return _last_ns_scan[1]
@@ -119,6 +135,10 @@ def _ns_scan(root: etree._Element) -> _NsScanResult:
         for attr_name in elem.attrib:
             if isinstance(attr_name, str) and attr_name.startswith("{"):
                 r.used_uris.add(attr_name[1 : attr_name.index("}")])
+            if attr_name == _XLINK_HREF:
+                ref_id = _local_xlink_id(str(elem.attrib[attr_name]))
+                if ref_id:
+                    r.referenced_ids.add(ref_id)
 
         # From QName references in attribute values and text content.
         nsmap = elem.nsmap
@@ -219,23 +239,24 @@ def check_canonical_prefixes(ctx: ValidationContext) -> None:
 
 @rule_impl("EBA-GUIDE-003")
 def check_unused_fact_ids(ctx: ValidationContext) -> None:
-    """Flag fact elements that have an @id attribute."""
+    """Flag fact IDs that no XLink in this report references."""
     root = ctx.xml_root
     if root is None:
         return
 
+    referenced_ids = _ns_scan(root).referenced_ids
     flagged = []
     for child in root:
         if not is_fact(child):
             continue
         fact_id = child.get("id")
-        if fact_id is not None:
+        if fact_id is not None and fact_id not in referenced_ids:
             flagged.append(f"{fact_label(child)} id={fact_id}")
 
     if flagged:
         n = len(flagged)
         examples = ", ".join(flagged[:5])
-        detail = f"{n} fact(s) with @id: {examples}"
+        detail = f"{n} fact(s) with an unused @id: {examples}"
         if n > 5:
             detail += f" (and {n - 5} more)"
         ctx.add_finding(location="facts", context={"detail": detail})

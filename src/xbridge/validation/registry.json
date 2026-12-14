@@ -437,7 +437,7 @@
     "csv": true,
     "eba": true,
     "post_conversion": true,
-    "eba_ref": "2.16"
+    "eba_ref": "2.16.1"
   },
   {
     "code": "EBA-2.24",
@@ -477,7 +477,7 @@
     "csv": true,
     "eba": true,
     "post_conversion": true,
-    "eba_ref": "3.4"
+    "eba_ref": "3.5"
   },
   {
     "code": "EBA-GUIDE-003",
@@ -487,7 +487,7 @@
     "csv": false,
     "eba": true,
     "post_conversion": false,
-    "eba_ref": "3.4"
+    "eba_ref": "3.7"
   },
   {
     "code": "EBA-GUIDE-004",
@@ -497,7 +497,7 @@
     "csv": true,
     "eba": true,
     "post_conversion": true,
-    "eba_ref": "3.4"
+    "eba_ref": "3.8"
   },
   {
     "code": "EBA-GUIDE-005",
@@ -507,7 +507,7 @@
     "csv": false,
     "eba": true,
     "post_conversion": false,
-    "eba_ref": "3.4"
+    "eba_ref": "3.9"
   },
   {
     "code": "EBA-GUIDE-006",
@@ -517,7 +517,7 @@
     "csv": false,
     "eba": true,
     "post_conversion": false,
-    "eba_ref": "3.4"
+    "eba_ref": "3.10"
   },
   {
     "code": "EBA-GUIDE-007",
@@ -527,7 +527,7 @@
     "csv": true,
     "eba": true,
     "post_conversion": true,
-    "eba_ref": "3.4"
+    "eba_ref": "3.11"
   },
   {
     "code": "EBA-NAME-001",
