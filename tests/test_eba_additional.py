@@ -359,8 +359,9 @@ class TestEBA226GeneratingSoftware:
             b"",
             b'<?instance-generator id="tool" version="1"?>',
             b'<?instance-generator id="tool" version=" " creationdate="2026-01-01"?>',
+            b'<?software-generator id="tool" version="1" creationdate="2026-01-01"?>',
         ],
-        ids=["missing", "no-date", "blank-version"],
+        ids=["missing", "no-date", "blank-version", "other-target"],
     )
     def test_missing_or_incomplete_instruction(self, instruction: bytes) -> None:
         xml = _xbrl().replace(b"?>", b"?>" + instruction, 1)
