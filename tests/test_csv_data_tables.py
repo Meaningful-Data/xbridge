@@ -700,3 +700,15 @@ class TestCSV049NonReportedTablesAbsent:
         data = _csv_zip(filing_indicators=fi)
         results = _write_and_validate(data, eba=False)
         assert _findings_for(results, "CSV-049") == []
+
+    def test_zero_is_negative(self):
+        """reported=0 is a negative indicator: its table must be absent."""
+        fi = "templateID,reported\nI_10.01,1\nI_10.02,0\n"
+        results = _write_and_validate(_csv_zip(filing_indicators=fi))
+        findings = _findings_for(results, "CSV-049")
+        assert [f.location for f in findings] == ["reports/i_10.02.csv"]
+
+    def test_zero_eba_only(self):
+        fi = "templateID,reported\nI_10.01,1\nI_10.02,0\n"
+        results = _write_and_validate(_csv_zip(filing_indicators=fi), eba=False)
+        assert _findings_for(results, "CSV-049") == []

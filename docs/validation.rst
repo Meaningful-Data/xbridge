@@ -376,7 +376,7 @@ Module Structure
         ├── __init__.py
         ├── xml_wellformedness.py # XML-001, XML-002, XML-003
         ├── xml_schema_ref.py     # XML-010, XML-012
-        ├── xml_filing_indicators.py
+        ├── xml_filing_indicators.py # XML-020 – XML-027, EBA-1.7.1
         ├── xml_context.py        # XML-030 – XML-035
         ├── xml_facts.py          # XML-040 – XML-043
         ├── xml_units.py          # XML-050
