@@ -394,7 +394,7 @@ Module Structure
         ├── csv_data_tables.py    # CSV-040 – CSV-049
         ├── csv_facts.py          # CSV-050 – CSV-052
         ├── csv_taxonomy.py       # CSV-060 – CSV-062
-        ├── eba_entity.py         # EBA-ENTITY-001/002 (shared)
+        ├── eba_entity.py         # EBA-ENTITY-001/002 (shared), -003 (XML)
         ├── eba_decimals.py       # EBA-DEC-001 – EBA-DEC-004 (shared)
         ├── eba_currency.py       # EBA-CUR-001 – EBA-CUR-004 (shared)
         ├── eba_units.py          # EBA-UNIT-001/002 (shared)

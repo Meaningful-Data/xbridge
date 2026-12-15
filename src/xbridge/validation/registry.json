@@ -347,7 +347,7 @@
     "csv": true,
     "eba": true,
     "post_conversion": false,
-    "eba_ref": "2.8"
+    "eba_ref": "2.8, 3.6"
   },
   {
     "code": "EBA-ENTITY-002",
@@ -357,7 +357,17 @@
     "csv": true,
     "eba": true,
     "post_conversion": false,
-    "eba_ref": "2.8"
+    "eba_ref": "2.8, 3.6"
+  },
+  {
+    "code": "EBA-ENTITY-003",
+    "message": "The entity identifier @scheme SHOULD be the correct LEI scheme: {detail}",
+    "severity": "WARNING",
+    "xml": true,
+    "csv": false,
+    "eba": true,
+    "post_conversion": false,
+    "eba_ref": "3.6"
   },
   {
     "code": "EBA-CUR-001",
