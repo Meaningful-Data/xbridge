@@ -9,6 +9,8 @@ from zipfile import BadZipFile, ZipFile
 from xbridge._input_safety import read_zip_entry
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
+from xbridge.validation.rules._helpers import read_report_text
+from xbridge.validation.rules.csv_package import _REPORT_METADATA, _get_namelist
 
 _EXCLUDED_CSV = {"parameters.csv", "FilingIndicators.csv"}
 
@@ -123,13 +125,20 @@ def _parse_fi_map(ctx: ValidationContext) -> Optional[Dict[str, str]]:
 
 @rule_impl("CSV-040")
 def check_data_table_utf8(ctx: ValidationContext) -> None:
-    """CSV data table files MUST use UTF-8 encoding."""
-    for entry, raw in _iter_data_tables(ctx):
-        if _decode_utf8(raw) is None:
-            ctx.add_finding(
-                location=entry,
-                context={"detail": f"{_basename(entry)} is not valid UTF-8"},
-            )
+    """Report metadata and data tables MUST use UTF-8 encoding."""
+    entries = _get_namelist(ctx) or []
+    invalid = []
+    for path in _REPORT_METADATA:
+        entry = ctx.resolve_zip_entry(path)
+        if entry in entries and read_report_text(ctx, path) is None:
+            invalid.append(entry)
+    invalid.extend(entry for entry, raw in _iter_data_tables(ctx) if _decode_utf8(raw) is None)
+
+    for entry in invalid:
+        ctx.add_finding(
+            location=entry,
+            context={"detail": f"{_basename(entry)} is not valid UTF-8"},
+        )
 
 
 # ── CSV-041 ──────────────────────────────────────────────────────────

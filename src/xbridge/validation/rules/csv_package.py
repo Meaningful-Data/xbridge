@@ -9,9 +9,13 @@ from zipfile import BadZipFile, ZipFile
 from xbridge._input_safety import read_zip_entry
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
+from xbridge.validation.rules._helpers import read_report_text
+from xbridge.validation.rules.csv_filing_indicators import _FILING_INDICATORS_CSV
+from xbridge.validation.rules.csv_metadata import _REPORT_JSON, _parse_report_json
+from xbridge.validation.rules.csv_parameters import _PARAMETERS_CSV
 
 _REPORT_PACKAGE_JSON = "META-INF/reportPackage.json"
-_REPORT_JSON = "reports/report.json"
+_REPORT_METADATA = (_REPORT_JSON, _PARAMETERS_CSV, _FILING_INDICATORS_CSV)
 _EXPECTED_DOC_TYPE = "https://xbrl.org/report-package/2023"
 
 _NAMELIST_SENTINEL = "_zip_namelist_checked"
@@ -138,14 +142,10 @@ def check_report_json_exists(ctx: ValidationContext) -> None:
 # ── CSV-005 ──────────────────────────────────────────────────────────
 
 
-def _declared_table_files(ctx: ValidationContext, zf: ZipFile) -> Set[str]:
+def _declared_table_files(ctx: ValidationContext) -> Set[str]:
     """Read report.json and return the set of declared table file paths (logical)."""
-    resolved = ctx.resolve_zip_entry(_REPORT_JSON)
-    if resolved not in zf.namelist():
-        return set()
-    try:
-        data = json.loads(read_zip_entry(zf, resolved))
-    except (json.JSONDecodeError, UnicodeDecodeError, KeyError):
+    data = _parse_report_json(ctx)
+    if data is None:
         return set()
     tables = data.get("tables", {})
     if not isinstance(tables, dict):
@@ -164,16 +164,14 @@ def check_no_extraneous_files(ctx: ValidationContext) -> None:
     entries = _get_namelist(ctx)
     if entries is None:
         return
-    with ZipFile(ctx.file_path) as zf:
-        table_files = _declared_table_files(ctx, zf)
+    table_files = _declared_table_files(ctx)
+    unreadable_report = (
+        ctx.resolve_zip_entry(_REPORT_JSON) in entries
+        and read_report_text(ctx, _REPORT_JSON) is None
+    )
 
     # Allowed paths are logical (without root folder prefix).
-    allowed: Set[str] = {
-        _REPORT_PACKAGE_JSON,
-        _REPORT_JSON,
-        "reports/parameters.csv",
-        "reports/FilingIndicators.csv",
-    } | table_files
+    allowed: Set[str] = {_REPORT_PACKAGE_JSON, *_REPORT_METADATA} | table_files
 
     # Tables may also be declared implicitly via the taxonomy module (extends).
     if ctx.module is not None:
@@ -188,6 +186,9 @@ def check_no_extraneous_files(ctx: ValidationContext) -> None:
             continue
         # Strip root folder prefix for comparison against logical paths.
         logical = entry[len(prefix) :] if prefix and entry.startswith(prefix) else entry
+        # Without readable metadata we cannot tell which tables the report declares.
+        if unreadable_report and logical.startswith("reports/") and logical.endswith(".csv"):
+            continue
         if logical not in allowed:
             ctx.add_finding(
                 location=entry,

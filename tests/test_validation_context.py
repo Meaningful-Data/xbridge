@@ -1,5 +1,6 @@
 """Tests for the ValidationContext class."""
 
+import zipfile
 from pathlib import Path
 
 from xbridge.validation._context import ValidationContext
@@ -147,3 +148,32 @@ class TestValidationContext:
         assert ctx.xml_instance is None
         assert ctx.csv_instance is None
         assert ctx.module is None
+
+
+class TestZipRootPrefix:
+    """Tests for detecting the root folder of a ZIP package."""
+
+    @staticmethod
+    def _zip_context(tmp_path: Path, entries: list[str]) -> ValidationContext:
+        path = tmp_path / "package.zip"
+        with zipfile.ZipFile(path, "w") as zf:
+            for entry in entries:
+                zf.writestr(entry, "")
+        return ValidationContext(
+            rule_set="csv",
+            rule_definition=_make_rule(xml=False, csv=True),
+            file_path=path,
+            raw_bytes=b"",
+        )
+
+    def test_flat_package_with_only_reports_folder(self, tmp_path: Path) -> None:
+        ctx = self._zip_context(tmp_path, ["reports/report.json", "reports/parameters.csv"])
+        assert ctx.zip_root_prefix == ""
+        assert ctx.resolve_zip_entry("reports/report.json") == "reports/report.json"
+
+    def test_package_with_root_folder(self, tmp_path: Path) -> None:
+        ctx = self._zip_context(
+            tmp_path, ["X/META-INF/reportPackage.json", "X/reports/report.json"]
+        )
+        assert ctx.zip_root_prefix == "X/"
+        assert ctx.resolve_zip_entry("reports/report.json") == "X/reports/report.json"

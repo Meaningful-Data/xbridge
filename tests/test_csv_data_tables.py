@@ -7,6 +7,8 @@ import sys
 import zipfile
 from tempfile import NamedTemporaryFile
 
+import pytest
+
 from xbridge.validation._engine import run_validation
 from xbridge.validation._models import Severity
 from xbridge.validation._registry import _impl_registry
@@ -147,6 +149,48 @@ class TestCSV040Utf8Encoding:
         data = _csv_zip(table_data={"reports/i_10.01.csv": bom_csv})
         results = _write_and_validate(data)
         assert _findings_for(results, "CSV-040") == []
+
+    @pytest.mark.parametrize("eba", [False, True])
+    @pytest.mark.parametrize(
+        ("name", "content"),
+        [
+            ("parameters.csv", b"name,value\nentityID,caf\xe9\n"),
+            ("FilingIndicators.csv", b"templateID,reported\ncaf\xe9,true\n"),
+            ("report.json", _report().encode("utf-16")),
+            ("report.json", _report().encode("utf-32-be")),
+            ("report.json", b'{"note": "caf\xe9", ' + _report().encode()[1:]),
+        ],
+        ids=["parameters", "filing-indicators", "utf16-json", "utf32be-json", "latin1-json"],
+    )
+    def test_invalid_package_encoding(self, name: str, content: bytes, eba: bool) -> None:
+        entry = f"reports/{name}"
+        data = _csv_zip(table_data={entry: content})
+        results = _write_and_validate(data, eba=eba)
+        assert [r.location for r in _findings_for(results, "CSV-040")] == [entry]
+        assert not _findings_for(results, "CSV-010")
+
+    def test_package_metadata_accepts_utf8_bom(self) -> None:
+        data = _csv_zip(
+            table_data={
+                "reports/report.json": "\ufeff" + _report(),
+                "reports/parameters.csv": "\ufeff" + _GOOD_PARAMS,
+                "reports/FilingIndicators.csv": "\ufeff" + _GOOD_FI,
+            }
+        )
+        results = _write_and_validate(data)
+        assert not {r.rule_id for r in results} & {"CSV-040", "CSV-010", "CSV-021", "CSV-031"}
+
+    def test_invalid_package_encoding_does_not_make_tables_extraneous(self) -> None:
+        data = _csv_zip(
+            table_data={
+                "reports/report.json": _report().encode("utf-16"),
+                "reports/i_10.01.csv": _GOOD_TABLE_01,
+                "unexpected.txt": "",
+            }
+        )
+        results = _write_and_validate(data)
+        assert [r.location for r in _findings_for(results, "CSV-005")] == ["unexpected.txt"]
+        assert [r.location for r in _findings_for(results, "CSV-040")] == ["reports/report.json"]
 
     def test_no_data_tables_no_findings(self):
         results = _write_and_validate(_csv_zip_no_tables())
