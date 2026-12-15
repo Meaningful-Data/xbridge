@@ -729,6 +729,14 @@ class TestXML027FilingIndicatorPerTemplate:
         assert "F_32.01" in messages
         assert "R_01.00" not in messages
 
+    def test_indicator_text_is_stripped(self) -> None:
+        """Whitespace around the template code does not make it missing."""
+        body = _context("c1") + (
+            '<find:fIndicators><find:filingIndicator contextRef="c1">\n  R_01.00\n'
+            "</find:filingIndicator></find:fIndicators>"
+        )
+        assert self._run(body, ["R_01.00"]) == []
+
     def test_tables_without_code_ignored(self) -> None:
         """Module tables with no filing indicator code need no indicator."""
         body = _context("c1") + (
@@ -766,16 +774,40 @@ _SHARED_FACT = {
 }
 
 
-def _eba171(filing_indicators: list[tuple[str, bool]], tmp_path: Path, eba: bool = True) -> set:
-    """Validate a rem_bm report with _SHARED_FACT; return the templates EBA-1.7.1 names."""
+# rem_bm fact that matches no template of the module (synthetic datapoint).
+_UNMATCHED_FACT = {
+    "metric": "ii774",
+    "value": "5000",
+    "dimensions": {"SCO": "eba_SC:x11", "BAS": "eba_BA:x17"},
+}
+
+
+def _eba171_findings(
+    filing_indicators: list[tuple[str, bool]],
+    tmp_path: Path,
+    eba: bool = True,
+    facts: list[dict] | None = None,
+) -> list:
+    """Validate a rem_bm report (default: only _SHARED_FACT); return the EBA-1.7.1 findings."""
     from tests.test_filing_indicator_validation import create_test_xbrl
 
     path = tmp_path / "report.xbrl"
-    create_test_xbrl(filing_indicators, [_SHARED_FACT]).write(
+    create_test_xbrl(filing_indicators, facts if facts is not None else [_SHARED_FACT]).write(
         str(path), encoding="utf-8", xml_declaration=True
     )
     findings = [r for r in run_validation(path, eba=eba) if r.rule_id == "EBA-1.7.1"]
     assert all(f.severity == Severity.ERROR for f in findings)
+    return findings
+
+
+def _eba171(
+    filing_indicators: list[tuple[str, bool]],
+    tmp_path: Path,
+    eba: bool = True,
+    facts: list[dict] | None = None,
+) -> set:
+    """Return the templates named by the EBA-1.7.1 findings."""
+    findings = _eba171_findings(filing_indicators, tmp_path, eba, facts)
     return {code for f in findings for code in ("R_01.00", "R_01.01") if f"'{code}'" in f.message}
 
 
@@ -783,6 +815,20 @@ class TestEBA171FactsInReportedTemplates:
     def test_fact_only_in_negative_templates(self, tmp_path: Path) -> None:
         negative = [("R_01.00", False), ("R_01.01", False)]
         assert _eba171(negative, tmp_path) == {"R_01.00", "R_01.01"}
+
+    def test_message_counts_facts(self, tmp_path: Path) -> None:
+        negative = [("R_01.00", False), ("R_01.01", False)]
+        findings = _eba171_findings(negative, tmp_path)
+        assert findings
+        assert all("1 fact(s) of template" in f.message for f in findings)
+
+    def test_fact_matching_no_template_is_ignored(self, tmp_path: Path) -> None:
+        """A fact outside every template does not stop validation or add a finding."""
+        facts = [_SHARED_FACT, _UNMATCHED_FACT]
+        positive = [("R_01.00", True), ("R_01.01", True)]
+        assert _eba171(positive, tmp_path, facts=facts) == set()
+        negative = [("R_01.00", False), ("R_01.01", False)]
+        assert _eba171(negative, tmp_path, facts=facts) == {"R_01.00", "R_01.01"}
 
     def test_template_without_indicator_is_not_reported(self, tmp_path: Path) -> None:
         assert _eba171([("R_01.00", False)], tmp_path) == {"R_01.00", "R_01.01"}

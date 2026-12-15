@@ -258,14 +258,14 @@ class TestFilingIndicatorValidation:
 
         This is the critical test case requested by the user.
         """
-        # Both R_01.00 and R_09.00 can have facts with metric ii774 and dimensions SCO, BAS
-        # We'll report R_01.00 but not R_09.00
-        filing_indicators = [("R_01.00", True), ("R_09.00", False)]
+        # md103 with BAS=x1, MCY=x276, CCA=x2 is a datapoint of both R_01.00 and R_01.01.
+        # R_01.00 is reported and R_01.01 is not.
+        filing_indicators = [("R_01.00", True), ("R_01.01", False)]
         facts = [
             {
-                "metric": "ii774",  # This metric appears in both tables
-                "value": "5000",
-                "dimensions": {"SCO": "eba_SC:x11", "BAS": "eba_BA:x17"},
+                "metric": "md103",
+                "value": "1000",
+                "dimensions": {"BAS": "eba_BA:x1", "MCY": "eba_MC:x276", "CCA": "eba_CA:x2"},
             }
         ]
 
@@ -276,14 +276,13 @@ class TestFilingIndicatorValidation:
             xml_path = temp_path / "test_multi_table.xbrl"
             tree.write(str(xml_path), encoding="utf-8", xml_declaration=True)
 
-            # Should NOT raise error because the fact belongs to R_01.00 (reported)
-            # even though it also belongs to R_09.00 (not reported). Runs non-strict
-            # because the synthetic datapoints do not map to the taxonomy, which the
-            # fact census would otherwise flag as unmatched under strict validation.
+            # Strict validation must NOT raise: the fact belongs to R_01.00 (reported)
+            # even though it also belongs to R_01.01 (not reported), and it matches the
+            # taxonomy, so the fact census finds no silent loss either.
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 output_path = convert_instance(
-                    xml_path, temp_path, validate_filing_indicators=True, strict_validation=False
+                    xml_path, temp_path, validate_filing_indicators=True, strict_validation=True
                 )
             assert output_path.exists()
 
