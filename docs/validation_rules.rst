@@ -178,8 +178,9 @@ Structural and compliance checks on xBRL-XML instances.
    :widths: 15, 10, 5, 8, 62
    :delim: |
 
-   EBA-ENTITY-001|ERROR|Yes|2.8|The entity identifier ``@scheme`` MUST be one of the accepted schemes (``http://standards.iso.org/iso/17442`` for LEI, ``https://eurofiling.info/eu/rs`` for qualified identifiers). *(inappropriateScheme)*
-   EBA-ENTITY-002|ERROR|Yes|2.8|The entity identifier value MUST follow the reporting subject conventions (LEI format, consolidation suffix, etc.). *(unacceptableIdentifier)*
+   EBA-ENTITY-001|ERROR|Yes|2.8, 3.6|The entity identifier ``@scheme`` MUST be one of the accepted schemes (``http://standards.iso.org/iso/17442`` for LEI, ``https://eurofiling.info/eu/rs`` for qualified identifiers). The legacy LEI scheme ``http://standard.iso.org/iso/17442`` (missing "s") is still accepted, see EBA-ENTITY-003. *(inappropriateScheme)*
+   EBA-ENTITY-002|ERROR|Yes|2.8, 3.6|The entity identifier value MUST follow the reporting subject conventions: written in uppercase; a bare 20-character LEI uses the LEI scheme and a value with a suffix (``.CON``, ``.IND``, ``.CRDLIQSUBGRP``, ``.MEMSTAAGG...``, ``.AUTALL``) uses the ``rs`` scheme; from reference date 2022-12-31, modules without ``_con``/``_ind`` in their name require the dot (``.``) qualifier (skipped when the module or reference date cannot be resolved). *(unacceptableIdentifier)*
+   EBA-ENTITY-003|WARNING|Yes|3.6|The legacy LEI scheme ``http://standard.iso.org/iso/17442`` (missing "s") SHOULD be replaced by ``http://standards.iso.org/iso/17442``. *(incorrectLeiScheme)*
 
 1.11 Decimals Accuracy
 -----------------------
@@ -377,8 +378,8 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
    :widths: 15, 8, 5, 8, 8, 56
    :delim: |
 
-   EBA-ENTITY-001|ERROR|Yes|2.8|No|The ``entityID`` parameter scheme MUST be one of the accepted schemes. *(inappropriateScheme)*
-   EBA-ENTITY-002|ERROR|Yes|2.8|No|The ``entityID`` parameter value MUST follow the reporting subject conventions. *(unacceptableIdentifier)*
+   EBA-ENTITY-001|ERROR|Yes|2.8, 3.6|No|The ``entityID`` parameter scheme MUST be one of the accepted schemes. *(inappropriateScheme)*
+   EBA-ENTITY-002|ERROR|Yes|2.8, 3.6|No|The ``entityID`` parameter value MUST follow the reporting subject conventions (uppercase, scheme consistent with the presence of a suffix, dot qualifier from 2022-12-31 for modules without ``_con``/``_ind``). *(unacceptableIdentifier)*
 
 2.9 Decimals Accuracy
 ----------------------
@@ -576,11 +577,11 @@ Rule Coverage Summary
    :delim: |
 
    XML-only format rules|35|XML-001 -- XML-072
-   XML-only EBA rules|8|EBA-CUR-004, EBA-1.7.1, EBA-2.5, EBA-2.25, EBA-GUIDE-001, -003, -005, -006
+   XML-only EBA rules|9|EBA-CUR-004, EBA-ENTITY-003, EBA-1.7.1, EBA-2.5, EBA-2.25, EBA-GUIDE-001, -003, -005, -006
    CSV-only format rules|41|CSV-001 -- CSV-062
    Shared EBA rules|17|EBA-ENTITY, EBA-DEC, EBA-CUR, EBA-UNIT, EBA-DATE, EBA-2.16.1, EBA-2.24, EBA-GUIDE-002/-004/-007
    Submission naming rules|13|EBA-NAME-001 -- EBA-NAME-071
-   **Total unique rules**|**101 + 13 naming**|
+   **Total unique rules**|**102 + 13 naming**|
 
 Effective rules per format:
 
@@ -589,6 +590,6 @@ Effective rules per format:
    :widths: 10, 10, 80
    :delim: |
 
-   XML|60|35 XML-only + 8 XML-only EBA + 17 shared EBA
+   XML|61|35 XML-only + 9 XML-only EBA + 17 shared EBA
    CSV|58|41 CSV-only + 17 shared EBA
    Naming|12|11 shared + 1 format-specific rule when ``eba=True``
