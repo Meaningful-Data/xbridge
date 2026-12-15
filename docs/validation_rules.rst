@@ -122,7 +122,7 @@ Structural and compliance checks on xBRL-XML instances.
    :widths: 10, 10, 5, 8, 67
    :delim: |
 
-   XML-040|ERROR|Yes|2.17, 2.18|The accuracy of numeric facts MUST be expressed with ``@decimals``: ``@precision`` MUST NOT be used, and a numeric fact without ``@decimals`` is reported. *(precisionUsed, missingDecimalsAttribute)*
+   XML-040|ERROR|Yes|2.17, 2.18|The accuracy of numeric facts MUST be expressed with ``@decimals``: every numeric fact MUST have ``@decimals`` and MUST NOT use ``@precision``. *(precisionUsed, missingDecimalsAttribute)*
    XML-041|ERROR|No|--|The ``@decimals`` value MUST be a valid integer, "INF", or absent for non-numeric.
    XML-042|ERROR|Yes|2.19|``@xsi:nil`` MUST NOT be used on facts. *(nilUsed)*
    XML-043|ERROR|Yes|2.19|String-type facts MUST NOT be empty. *(emptyUsed)*
@@ -225,7 +225,7 @@ Structural and compliance checks on xBRL-XML instances.
    :delim: |
 
    EBA-2.5|WARNING|Yes|2.5|XML comments are ignored; data SHOULD only appear in contexts, units, and facts. *(xmlCommentPresent)*
-   EBA-2.16|ERROR|Yes|2.16|XBRL-XML reports MUST NOT contain duplicate facts: same concept, dimensions and unit (and ``xml:lang`` for non-numeric facts), whatever their value or ``@decimals``. *(duplicateFactXBRL-XML)*
+   EBA-2.16|ERROR|Yes|2.16|XBRL-XML reports MUST NOT contain duplicate facts: same concept, dimensions and unit (and ``xml:lang`` for string facts), whatever their value or ``@decimals``. *(duplicateFactXBRL-XML)*
    EBA-2.16.1|ERROR|Yes|2.16.1|No multi-unit fact sets; facts MUST NOT differ only by unit. *(factsDifferingOnlyByUnit)*
    EBA-2.24|ERROR|Yes|2.24|Monetary units MUST be basic ISO 4217 without scaling. *(nonBasicMonetaryUnit)*
    EBA-2.25|WARNING|Yes|2.25|Footnotes are ignored. ``link:footnoteLink`` SHOULD NOT be present. *(footnotePresent)*
@@ -401,7 +401,6 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
    :delim: |
 
    EBA-CUR-003|ERROR|Yes|3.1|No|For facts with a ``unit`` column and a CUS or CUA key column, the unit currency MUST be consistent with the dimension value: the same ISO currency, or ``baseCurrency`` for ``eba_CU:x1``. *(inconsistentCurrencyUnitAndDimension)*
-   EBA-CUR-004|ERROR|Yes|3.1|No|XML only. All facts whose datapoint takes its unit from the ``baseCurrency`` parameter MUST use a single reporting currency. *(multipleBaseCurrencies)*
 
 2.11 Non-monetary Numeric Values
 ---------------------------------

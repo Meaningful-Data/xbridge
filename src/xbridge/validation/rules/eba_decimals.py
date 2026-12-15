@@ -140,8 +140,7 @@ def _monetary_threshold(ctx: ValidationContext) -> int:
         for seg in _RELAXED_FW_SEGMENTS:
             if seg in url:
                 return _RELAXED_MONETARY_THRESHOLD
-        code = (getattr(module, "code", None) or "").lower()
-        if code in _RELAXED_MODULE_CODES:
+        if getattr(module, "code", None) in _RELAXED_MODULE_CODES:
             return _RELAXED_MONETARY_THRESHOLD
     return _DEFAULT_MONETARY_THRESHOLD
 

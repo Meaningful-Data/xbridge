@@ -40,6 +40,8 @@ _UNIT_TAG = f"{{{_XBRLI_NS}}}unit"
 _MEASURE_TAG = f"{{{_XBRLI_NS}}}measure"
 _DIVIDE_TAG = f"{{{_XBRLI_NS}}}divide"
 _XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
+# EBA metric codes start with their data type: "s" for strings (e.g. eba_met:si1).
+_STRING_METRIC_PREFIX = "s"
 
 # Pattern: valid basic ISO 4217 currency code (3 uppercase letters)
 _ISO4217_CODE_RE = re.compile(r"^[A-Z]{3}$")
@@ -91,7 +93,7 @@ def _effective_lang(elem: etree._Element) -> Optional[str]:
 
 @rule_impl("EBA-2.16", format="xml")
 def check_no_duplicate_facts(ctx: ValidationContext) -> None:
-    """Facts MUST NOT share concept, dimensions and unit (or xml:lang if non-numeric).
+    """Facts MUST NOT share concept, dimensions and unit (and xml:lang for strings).
 
     Value and @decimals do not matter. Entity and period are not compared either
     (EBA Filing Rules 2.16): XML-032 and XML-033 require them to be unique.
@@ -114,9 +116,12 @@ def check_no_duplicate_facts(ctx: ValidationContext) -> None:
         if fact.unit is not None:
             # Numeric: U-equal units (same measure, whatever the unit id).
             qualifier = ("unit", units.get(fact.unit, fact.unit))
-        else:
-            # Non-numeric: only a different xml:lang makes them distinct.
+        elif fact.metric.rsplit("}", 1)[-1].startswith(_STRING_METRIC_PREFIX):
+            # Strings: a different xml:lang makes them distinct (translations).
             qualifier = ("lang", _effective_lang(fact.fact_xml))
+        else:
+            # Other non-numeric facts: xml:lang does not matter.
+            qualifier = ("", None)
         dimensions = frozenset(context.scenario.dimensions.items())
         groups[(fact.metric, dimensions, qualifier)].append(fact)
 

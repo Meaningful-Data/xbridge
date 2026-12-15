@@ -116,6 +116,8 @@ What's New
 **Unreleased**
 
 * **New validation rule CSV-027** (ERROR, CSV, EBA): ``parameters.csv`` MUST only contain the parameters defined by the module, as required by the EBA Filing Rules v5.9 (Examples › xBRL-CSV reports › b. parameters.csv). Each parameter the module does not declare (e.g. ``baseCurrency`` in ``p3dh_pillar3_4.4``) is reported by name (#137)
+* **New validation rule EBA-2.16** (ERROR, XML, EBA): XBRL-XML reports MUST NOT contain duplicate facts (same concept, dimensions and unit, and ``xml:lang`` for string facts), as required by the EBA Filing Rules 2.16 (#140)
+* **Fact-level EBA checks aligned with the Filing Rules**: **XML-040** also reports numeric facts without ``@decimals``; **EBA-DEC-001** allows -6 only for FP, ESG, Pillar 3 and REM_DBM; **CSV-046** detects the decimals suffix in fact values (``78920030d-4``); **EBA-CUR-003** checks only currency-of-denomination facts and ``eba_CU:x1``; **EBA-CUR-001/002** are XML-only (#140)
 
 **Version 2.3.2**
 

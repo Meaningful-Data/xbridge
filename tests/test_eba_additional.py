@@ -214,6 +214,15 @@ class TestEBA216DuplicateFacts:
         )
         assert _run(_xbrl(body), "EBA-2.16") == []
 
+    def test_non_strings_with_different_lang_are_duplicates(self) -> None:
+        """xml:lang only distinguishes string facts (Filing Rules 2.16, footnote 11)."""
+        body = (
+            _context()
+            + '<eba_met:ei1 contextRef="c1" xml:lang="en">eba_BA:x1</eba_met:ei1>'
+            + '<eba_met:ei1 contextRef="c1" xml:lang="es">eba_BA:x1</eba_met:ei1>'
+        )
+        assert len(_run(_xbrl(body), "EBA-2.16")) == 1
+
     def test_inherited_lang_equals_explicit_lang(self) -> None:
         """The effective xml:lang counts: inherited from the root or set on the fact."""
         body = (

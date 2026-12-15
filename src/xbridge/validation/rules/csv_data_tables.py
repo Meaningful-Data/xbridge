@@ -16,7 +16,10 @@ _EXCLUDED_CSV = {"parameters.csv", "FilingIndicators.csv"}
 _DATA_TABLES_SENTINEL = "_data_tables_checked"
 
 # A number followed by a decimals suffix, e.g. "78920030d-4" or "12.5dINF".
-_DECIMALS_SUFFIX_RE = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?d(-?\d+|INF)$")
+# Suffix as in xBRL-CSV 1.0, 4.2.7: whitespace may surround the "d"; no "+" or leading zeros.
+_DECIMALS_SUFFIX_RE = re.compile(
+    r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[\r\n\t ]*d[\r\n\t ]*(0|-?[1-9][0-9]*|INF)$"
+)
 
 
 # ── Shared helpers ───────────────────────────────────────────────────

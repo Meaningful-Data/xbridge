@@ -552,7 +552,9 @@ class TestCSV046NoDecimalsSuffix:
         results = _write_and_validate(_csv_zip_no_tables())
         assert _findings_for(results, "CSV-046") == []
 
-    @pytest.mark.parametrize("value", ["78920030d-4", "12.5dINF", "-3d0", "1.5e3d2"])
+    @pytest.mark.parametrize(
+        "value", ["78920030d-4", "12.5dINF", "-3d0", "1.5e3d2", "37000 d -3", "5\td\tINF", "7d-3 "]
+    )
     def test_fact_value_with_suffix(self, value):
         """xBRL-CSV reports extra rules 1): no decimals suffix in fact values."""
         table = f"datapoint,factValue\ndp410222,{value}\n"
@@ -563,7 +565,9 @@ class TestCSV046NoDecimalsSuffix:
         assert f"{value!r}" in findings[0].message
         assert "row 2" in findings[0].message
 
-    @pytest.mark.parametrize("value", ["100", "-1.5e3", "abcd-4", "d4", "1d", "1dinf"])
+    @pytest.mark.parametrize(
+        "value", ["100", "-1.5e3", "abcd-4", "d4", "1d", "1dinf", "1d+2", "1d02", "1d-0"]
+    )
     def test_fact_value_without_suffix(self, value):
         table = f"datapoint,factValue\ndp410222,{value}\n"
         data = _csv_zip(table_data={"reports/i_10.01.csv": table})
