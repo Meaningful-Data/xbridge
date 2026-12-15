@@ -381,7 +381,7 @@
   },
   {
     "code": "EBA-CUR-003",
-    "message": "For facts with CUS or CUA dimension, the unit currency MUST be consistent with the dimension value: {detail}",
+    "message": "Currency-of-denomination facts with a CUS or CUA dimension MUST use a currency consistent with the dimension value: {detail}",
     "severity": "ERROR",
     "xml": true,
     "csv": true,

@@ -8,6 +8,8 @@ import sys
 import zipfile
 from tempfile import NamedTemporaryFile
 
+import pytest
+
 from xbridge.validation._engine import run_validation
 from xbridge.validation._models import Severity
 from xbridge.validation._registry import _impl_registry
@@ -250,7 +252,7 @@ class TestEBACUR003CurrencyConsistency:
     def test_cua_matches_unit_no_findings(self) -> None:
         xml = _xbrl(
             _unit("u1", "iso4217:EUR")
-            + _context("c1", scenario=_cua_dim("eba_CU:EUR"))
+            + _context("c1", scenario=_cca_dim() + _cua_dim("eba_CU:EUR"))
             + _fact(ctx="c1", unit="u1")
         )
         assert _run(xml, "EBA-CUR-003") == []
@@ -258,7 +260,7 @@ class TestEBACUR003CurrencyConsistency:
     def test_cua_mismatch_detected(self) -> None:
         xml = _xbrl(
             _unit("u1", "iso4217:EUR")
-            + _context("c1", scenario=_cua_dim("eba_CU:USD"))
+            + _context("c1", scenario=_cca_dim() + _cua_dim("eba_CU:USD"))
             + _fact(ctx="c1", unit="u1")
         )
         findings = _run(xml, "EBA-CUR-003")
@@ -271,7 +273,7 @@ class TestEBACUR003CurrencyConsistency:
         """Coded values like eba_CU:x47 can't be compared — skip."""
         xml = _xbrl(
             _unit("u1", "iso4217:EUR")
-            + _context("c1", scenario=_cua_dim("eba_CU:x47"))
+            + _context("c1", scenario=_cca_dim() + _cua_dim("eba_CU:x47"))
             + _fact(ctx="c1", unit="u1")
         )
         assert _run(xml, "EBA-CUR-003") == []
@@ -280,7 +282,7 @@ class TestEBACUR003CurrencyConsistency:
         """Coded values like eba_CU:qx2003 can't be compared — skip."""
         xml = _xbrl(
             _unit("u1", "iso4217:EUR")
-            + _context("c1", scenario=_cua_dim("eba_CU:qx2003"))
+            + _context("c1", scenario=_cca_dim() + _cua_dim("eba_CU:qx2003"))
             + _fact(ctx="c1", unit="u1")
         )
         assert _run(xml, "EBA-CUR-003") == []
@@ -288,7 +290,7 @@ class TestEBACUR003CurrencyConsistency:
     def test_cus_matches_unit_no_findings(self) -> None:
         xml = _xbrl(
             _unit("u1", "iso4217:GBP")
-            + _context("c1", scenario=_cus_dim("eba_CU:GBP"))
+            + _context("c1", scenario=_cca_dim() + _cus_dim("eba_CU:GBP"))
             + _fact(ctx="c1", unit="u1")
         )
         assert _run(xml, "EBA-CUR-003") == []
@@ -296,7 +298,7 @@ class TestEBACUR003CurrencyConsistency:
     def test_cus_mismatch_detected(self) -> None:
         xml = _xbrl(
             _unit("u1", "iso4217:EUR")
-            + _context("c1", scenario=_cus_dim("eba_CU:GBP"))
+            + _context("c1", scenario=_cca_dim() + _cus_dim("eba_CU:GBP"))
             + _fact(ctx="c1", unit="u1")
         )
         findings = _run(xml, "EBA-CUR-003")
@@ -305,13 +307,17 @@ class TestEBACUR003CurrencyConsistency:
 
     def test_no_currency_dims_no_findings(self) -> None:
         """Facts without CUS or CUA dimensions are not checked."""
-        xml = _xbrl(_unit("u1", "iso4217:EUR") + _context("c1") + _fact(ctx="c1", unit="u1"))
+        xml = _xbrl(
+            _unit("u1", "iso4217:EUR")
+            + _context("c1", scenario=_cca_dim())
+            + _fact(ctx="c1", unit="u1")
+        )
         assert _run(xml, "EBA-CUR-003") == []
 
     def test_non_monetary_fact_not_checked(self) -> None:
         xml = _xbrl(
             _unit("u1", "xbrli:pure")
-            + _context("c1", scenario=_cua_dim("eba_CU:EUR"))
+            + _context("c1", scenario=_cca_dim() + _cua_dim("eba_CU:EUR"))
             + _fact(ctx="c1", unit="u1")
         )
         assert _run(xml, "EBA-CUR-003") == []
@@ -326,7 +332,7 @@ class TestEBACUR003CurrencyConsistency:
             _unit("u1", "iso4217:EUR")
             + _context(
                 "c1",
-                scenario=_cus_dim("eba_CU:EUR") + _cua_dim("eba_CU:USD"),
+                scenario=_cca_dim() + _cus_dim("eba_CU:EUR") + _cua_dim("eba_CU:USD"),
             )
             + _fact(ctx="c1", unit="u1")
         )
@@ -334,6 +340,82 @@ class TestEBACUR003CurrencyConsistency:
         # CUS=EUR matches, but CUA=USD doesn't
         assert len(findings) == 1
         assert "CUA" in findings[0].message
+
+    # -- Only currency-of-denomination facts (3.1 (b)) are checked --------
+
+    def test_fact_outside_denomination_not_checked(self) -> None:
+        """Without CCA=x1 / qAEA=qx2000 the fact is in the reporting currency (3.1 (a))."""
+        xml = _xbrl(
+            _unit("u1", "iso4217:EUR")
+            + _context("c1", scenario=_cus_dim("eba_CU:ALL"))
+            + _fact(ctx="c1", unit="u1")
+        )
+        assert _run(xml, "EBA-CUR-003") == []
+
+    def test_cca_other_member_not_checked(self) -> None:
+        xml = _xbrl(
+            _unit("u1", "iso4217:EUR")
+            + _context("c1", scenario=_cca_dim("eba_CA:x2") + _cus_dim("eba_CU:USD"))
+            + _fact(ctx="c1", unit="u1")
+        )
+        assert _run(xml, "EBA-CUR-003") == []
+
+    def test_qaea_denomination_mismatch_detected(self) -> None:
+        xml = _xbrl(
+            _unit("u1", "iso4217:EUR")
+            + _context("c1", scenario=_qaea_dim() + _cus_dim("eba_CU:USD"))
+            + _fact(ctx="c1", unit="u1")
+        )
+        assert len(_run(xml, "EBA-CUR-003")) == 1
+
+    # -- eba_CU:x1 (all currencies) uses the reporting currency ------------
+
+    @staticmethod
+    def _x1_report(x1_unit: str, reporting: str = "iso4217:EUR") -> bytes:
+        """A reporting-currency fact plus a CCA=x1, CUS=x1 fact."""
+        return _xbrl(
+            _unit("r", reporting)
+            + _unit("u1", x1_unit)
+            + _context("c0")
+            + _context("c1", scenario=_cca_dim() + _cus_dim("eba_CU:x1"))
+            + _fact("eba_met:ei2", ctx="c0", unit="r")
+            + _fact(ctx="c1", unit="u1")
+        )
+
+    def test_x1_in_reporting_currency_no_findings(self) -> None:
+        assert _run(self._x1_report("iso4217:EUR"), "EBA-CUR-003") == []
+
+    def test_x1_in_other_currency_detected(self) -> None:
+        findings = _run(self._x1_report("iso4217:USD"), "EBA-CUR-003")
+        assert len(findings) == 1
+        assert "reported in EUR" in findings[0].message
+        assert "USD" in findings[0].message
+
+    def test_x1_without_reporting_currency_not_checked(self) -> None:
+        """No fact outside 3.1 (b): there is no reporting currency to compare with."""
+        xml = _xbrl(
+            _unit("u1", "iso4217:EUR")
+            + _unit("u2", "iso4217:USD")
+            + _context("c1", scenario=_cca_dim() + _cus_dim("eba_CU:x1"))
+            + _context("c2", scenario=_cca_dim() + _cua_dim("eba_CU:x1"))
+            + _fact(ctx="c1", unit="u1")
+            + _fact(ctx="c2", unit="u2")
+        )
+        assert _run(xml, "EBA-CUR-003") == []
+
+    def test_x1_not_compared_with_ambiguous_reporting_currency(self) -> None:
+        """Two currencies outside 3.1 (b) (EBA-CUR-001): no single reporting currency."""
+        body = (
+            _unit("r1", "iso4217:EUR")
+            + _unit("r2", "iso4217:GBP")
+            + _unit("u1", "iso4217:USD")
+            + _context("c0")
+            + _context("c1", scenario=_cca_dim() + _cus_dim("eba_CU:x1"))
+            + _fact("eba_met:ei2", ctx="c0", unit="r1")
+            + _fact("eba_met:ei3", ctx="c0", unit="r2")
+            + _fact(ctx="c1", unit="u1")
+        )
+        assert _run(_xbrl(body), "EBA-CUR-003") == []
 
 
 # ===================================================================
@@ -375,26 +457,29 @@ def _report_corep() -> str:
     )
 
 
-def _std_params() -> str:
+def _std_params(base_currency: str = "EUR") -> str:
+    base = f"baseCurrency,{base_currency}\n" if base_currency else ""
     return (
         "name,value\n"
         "entityID,lei:529900T8BM49AURSDO55\n"
         "refPeriod,2025-12-31\n"
-        "baseCurrency,EUR\n"
+        f"{base}"
         "decimalsMonetary,-3\n"
     )
 
 
-def _csv_zip(table_csv: str) -> bytes:
-    return _make_zip(
-        **{
-            "META-INF/reportPackage.json": _rpkg(),
-            "reports/report.json": _report_corep(),
-            "reports/parameters.csv": _std_params(),
-            "reports/FilingIndicators.csv": "templateID,reported\nC_66.01.w,true\n",
-            "reports/c_66.01.w.csv": table_csv,
-        }
-    )
+def _csv_files(table_csv: str | bytes, base_currency: str = "EUR") -> dict:
+    return {
+        "META-INF/reportPackage.json": _rpkg(),
+        "reports/report.json": _report_corep(),
+        "reports/parameters.csv": _std_params(base_currency),
+        "reports/FilingIndicators.csv": "templateID,reported\nC_66.01.w,true\n",
+        "reports/c_66.01.w.csv": table_csv,
+    }
+
+
+def _csv_zip(table_csv: str | bytes, base_currency: str = "EUR") -> bytes:
+    return _make_zip(**_csv_files(table_csv, base_currency))
 
 
 def _run_csv(data: bytes, rule_id: str) -> list:
@@ -428,6 +513,13 @@ class TestEBACUR003CurrencyConsistencyCSV:
         assert "EUR" in findings[0].message
         assert "USD" in findings[0].message
 
+    def test_cua_mismatch_detected(self) -> None:
+        """Cells are compared without surrounding spaces; the message gives the row."""
+        table = "datapoint,factValue,CUA,unit\ndp236558,100, eba_CU:EUR , iso4217:USD \n"
+        findings = _run_csv(_csv_zip(table), "EBA-CUR-003")
+        assert len(findings) == 1
+        assert "row 2: CUA='eba_CU:EUR'" in findings[0].message
+
     def test_cus_coded_value_skipped(self) -> None:
         """Coded CUS value like eba_CU:x47 — not comparable, skip."""
         table = "datapoint,factValue,CUS,unit\ndp236558,100,eba_CU:x47,iso4217:EUR\n"
@@ -458,3 +550,52 @@ class TestEBACUR003CurrencyConsistencyCSV:
         findings = _run_csv(_csv_zip(table), "EBA-CUR-003")
         assert len(findings) == 1
         assert "GBP" in findings[0].message
+
+    # -- eba_CU:x1 (all currencies) uses baseCurrency ----------------------
+
+    @pytest.mark.parametrize("base", ["EUR", "iso4217:EUR"])
+    def test_x1_in_base_currency_no_findings(self, base: str) -> None:
+        table = "datapoint,factValue,CUS,unit\ndp236558,100,eba_CU:x1,iso4217:EUR\n"
+        assert _run_csv(_csv_zip(table, base), "EBA-CUR-003") == []
+
+    def test_x1_in_other_currency_detected(self) -> None:
+        table = "datapoint,factValue,CUS,unit\ndp236558,100,eba_CU:x1,iso4217:USD\n"
+        findings = _run_csv(_csv_zip(table, "iso4217:EUR"), "EBA-CUR-003")
+        assert len(findings) == 1
+        assert "reported in EUR" in findings[0].message
+
+    def test_x1_without_base_currency_not_checked(self) -> None:
+        table = (
+            "datapoint,factValue,CUS,unit\n"
+            "dp236558,100,eba_CU:x1,iso4217:USD\n"
+            "dp236559,200,eba_CU:x1,iso4217:GBP\n"
+        )
+        assert _run_csv(_csv_zip(table, ""), "EBA-CUR-003") == []
+
+    # -- Rows and files that are not checked -------------------------------
+
+    @pytest.mark.parametrize(
+        "table",
+        [
+            "datapoint,factValue,CUS,unit\ndp236558,100,,iso4217:USD\n",  # empty CUS
+            "datapoint,factValue,CUS,unit\n\ndp236558,100,eba_CU:EUR\n",  # short rows
+            "datapoint,factValue,CUS\ndp236558,100,eba_CU:EUR\n",  # no unit column
+            "datapoint,factValue,unit\ndp236558,100,iso4217:USD\n",  # no CUS column
+            "",  # no header
+            b"datapoint,factValue,CUS,unit\n\xff\n",  # not UTF-8
+        ],
+    )
+    def test_unchecked_rows_and_tables(self, table: str | bytes) -> None:
+        assert _run_csv(_csv_zip(table), "EBA-CUR-003") == []
+
+    def test_file_of_unknown_table_not_checked(self) -> None:
+        files = _csv_files("datapoint,factValue,CUS,unit\ndp1,100,eba_CU:EUR,iso4217:USD\n")
+        files["reports/x_99.99.csv"] = files.pop("reports/c_66.01.w.csv")
+        assert _run_csv(_make_zip(**files), "EBA-CUR-003") == []
+
+    def test_unknown_module_not_checked(self) -> None:
+        files = _csv_files("datapoint,factValue,CUS,unit\ndp236558,100,eba_CU:EUR,iso4217:USD\n")
+        files["reports/report.json"] = files["reports/report.json"].replace(
+            "corep_alm_con", "unknown_module"
+        )
+        assert _run_csv(_make_zip(**files), "EBA-CUR-003") == []

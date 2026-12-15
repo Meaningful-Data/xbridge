@@ -20,6 +20,7 @@ from xbridge.validation.rules.csv_data_tables import (
     _iter_data_tables,
     _parse_header,
 )
+from xbridge.validation.rules.csv_parameters import _parse_parameters
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -36,6 +37,12 @@ _CURRENCY_DIMS = ("CUS", "CUA")
 
 # Pattern to recognise an ISO 4217 currency code (3 uppercase letters)
 _ISO_CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
+
+# CUS/CUA member "all currencies": the fact is expressed in the reporting currency.
+_ALL_CURRENCIES = "x1"
+
+# (location, label, unit currency, dimension name, dimension value) of a fact to check.
+_CurrencyDimCheck = Tuple[str, str, str, str, str]
 
 # Values of the "unit" dimension of a datapoint in the taxonomy JSON: the unit
 # is either taken from the baseCurrency report parameter or reported explicitly
@@ -63,21 +70,6 @@ def _currency_code(unit_measure: str) -> str:
 def _is_denomination_context(dims: Dict[str, str]) -> bool:
     """Return True if the context dimensions flag "currency of denomination"."""
     return dims.get("CCA") == _CCA_DENOMINATION or dims.get("qAEA") == _QAEA_DENOMINATION
-
-
-def _extract_dim_currency(dim_value: str) -> Optional[str]:
-    """Extract the ISO 4217 code from a CUS/CUA dimension value.
-
-    Returns the 3-letter code if the member after the colon is an ISO code,
-    otherwise ``None`` (coded members like ``eba_CU:x47`` are not comparable).
-    """
-    colon = dim_value.rfind(":")
-    if colon < 0:
-        return None
-    member = dim_value[colon + 1 :]
-    if _ISO_CURRENCY_RE.match(member):
-        return member
-    return None
 
 
 def _iter_monetary_facts(
@@ -187,46 +179,54 @@ def check_denomination_currency_xml(ctx: ValidationContext) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _check_currency_dims(
+    ctx: ValidationContext, checks: List[_CurrencyDimCheck], reporting: Optional[str]
+) -> None:
+    """Report units inconsistent with their CUS/CUA member (Filing Rules 3.1 (c)).
+
+    An ISO member must match the unit and ``x1`` the reporting currency, if known.
+    Other members accept any currency.
+    """
+    for location, label, currency, dim_name, dim_value in checks:
+        member = dim_value[dim_value.rfind(":") + 1 :]
+        if _ISO_CURRENCY_RE.match(member):
+            expected, meaning = member, f"implies currency {member}"
+        elif member == _ALL_CURRENCIES and reporting:
+            expected, meaning = reporting, f"all currencies, reported in {reporting}"
+        else:
+            continue
+        if currency.upper() != expected.upper():
+            ctx.add_finding(
+                location=location,
+                context={
+                    "detail": (
+                        f"{label}: {dim_name}='{dim_value}' ({meaning}) "
+                        f"but the unit currency is {currency}."
+                    )
+                },
+            )
+
+
 @rule_impl("EBA-CUR-003", format="xml")
 def check_currency_dimension_consistency_xml(ctx: ValidationContext) -> None:
-    """For facts with CUS or CUA dimension, unit must match the dimension."""
+    """Currency-of-denomination facts with CUS/CUA: unit consistent with the dimension."""
     monetary = _iter_monetary_facts(ctx)
-    if not monetary:
-        return
-
-    for ctx_id, currency, dims in monetary:
-        for dim_name in _CURRENCY_DIMS:
-            dim_value = dims.get(dim_name)
-            if dim_value is None:
-                continue
-            expected = _extract_dim_currency(dim_value)
-            if expected is None:
-                continue  # coded value, cannot compare
-            if currency.upper() != expected.upper():
-                ctx.add_finding(
-                    location=f"fact:context:{ctx_id}",
-                    context={
-                        "detail": (
-                            f"Context '{ctx_id}' has {dim_name}='{dim_value}' "
-                            f"(implies currency {expected}) but the fact's unit "
-                            f"currency is '{currency}'."
-                        )
-                    },
-                )
-
-
-# ---------------------------------------------------------------------------
-# EBA-CUR-003 CSV  Currency/dimension consistency
-# ---------------------------------------------------------------------------
+    # Reporting currency: the currency of the facts outside 3.1 (b), if it is unique.
+    reporting = {currency for _, currency, dims in monetary if not _is_denomination_context(dims)}
+    checks = [
+        (f"fact:context:{ctx_id}", f"Context '{ctx_id}'", currency, dim_name, dims[dim_name])
+        for ctx_id, currency, dims in monetary
+        if _is_denomination_context(dims)
+        for dim_name in _CURRENCY_DIMS
+        if dim_name in dims
+    ]
+    _check_currency_dims(ctx, checks, reporting.pop() if len(reporting) == 1 else None)
 
 
 @rule_impl("EBA-CUR-003", format="csv")
 def check_currency_dimension_consistency_csv(ctx: ValidationContext) -> None:
-    """For CSV facts with CUS/CUA open-key column, unit must match."""
-    module = ctx.module
-    if module is None:
-        return
-
+    """Facts with a unit column and a CUS/CUA key: unit consistent with the dimension."""
+    checks: List[_CurrencyDimCheck] = []
     for entry, raw in _iter_data_tables(ctx):
         text = _decode_utf8(raw)
         if text is None:
@@ -236,56 +236,23 @@ def check_currency_dimension_consistency_csv(ctx: ValidationContext) -> None:
             continue
 
         name = _basename(entry)
-        table = _find_table_for_file(ctx, name)
-        if table is None or table.architecture != "datapoints":
+        if _find_table_for_file(ctx, name) is None or "unit" not in header:
             continue
-
-        # Find CUS/CUA and unit column indices.
-        open_keys = set(table.open_keys) if table.open_keys else set()
-        cur_cols: List[Tuple[int, str]] = []
-        unit_idx: Optional[int] = None
-        for i, h in enumerate(header):
-            if h in _CURRENCY_DIMS and h in open_keys:
-                cur_cols.append((i, h))
-            elif h == "unit":
-                unit_idx = i
-
-        if not cur_cols or unit_idx is None:
-            continue
+        unit_idx = header.index("unit")
+        cur_cols = [(i, h) for i, h in enumerate(header) if h in _CURRENCY_DIMS]
 
         lines = text.splitlines()
         reader = csv.reader(lines[1:])
         for row_num, row in enumerate(reader, start=2):
-            if not any(row):
+            cells = [cell.strip() for cell in row] + [""] * (len(header) - len(row))
+            if not is_monetary(cells[unit_idx]):
                 continue
-            if unit_idx >= len(row):
-                continue
+            label, currency = f"{name} row {row_num}", _currency_code(cells[unit_idx])
+            checks.extend((entry, label, currency, dim, cells[i]) for i, dim in cur_cols)
 
-            unit_val = row[unit_idx].strip()
-            if not is_monetary(unit_val):
-                continue
-            unit_currency = _currency_code(unit_val)
-
-            for col_idx, dim_name in cur_cols:
-                if col_idx >= len(row):
-                    continue
-                dim_value = row[col_idx].strip()
-                if not dim_value:
-                    continue
-                expected = _extract_dim_currency(dim_value)
-                if expected is None:
-                    continue  # coded value
-                if unit_currency.upper() != expected.upper():
-                    ctx.add_finding(
-                        location=entry,
-                        context={
-                            "detail": (
-                                f"{name} row {row_num}: {dim_name}='{dim_value}' "
-                                f"(implies currency {expected}) but "
-                                f"unit='{unit_val}' (currency {unit_currency})."
-                            )
-                        },
-                    )
+    # Reporting currency: the baseCurrency parameter, without its iso4217: prefix.
+    base = ((_parse_parameters(ctx) or {}).get("baseCurrency") or "").strip()
+    _check_currency_dims(ctx, checks, base.rsplit(":", 1)[-1] or None)
 
 
 # ---------------------------------------------------------------------------
