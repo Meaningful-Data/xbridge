@@ -400,8 +400,6 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
    :widths: 12, 8, 5, 8, 8, 59
    :delim: |
 
-   EBA-CUR-001|ERROR|Yes|3.1|No|All monetary facts without CCA dimension MUST use a single "reporting currency". *(multipleReportingCurrencies)*
-   EBA-CUR-002|ERROR|Yes|3.1|No|Facts with CCA dimension MUST be expressed in their currency of denomination. *(currencyOfDenomination)*
    EBA-CUR-003|ERROR|Yes|3.1|No|For facts with a ``unit`` column and a CUS or CUA key column, the unit currency MUST be consistent with the dimension value: the same ISO currency, or ``baseCurrency`` for ``eba_CU:x1``. *(inconsistentCurrencyUnitAndDimension)*
    EBA-CUR-004|ERROR|Yes|3.1|No|XML only. All facts whose datapoint takes its unit from the ``baseCurrency`` parameter MUST use a single reporting currency. *(multipleBaseCurrencies)*
 
@@ -575,9 +573,9 @@ Rule Coverage Summary
    :delim: |
 
    XML-only format rules|34|XML-001 -- XML-072
-   XML-only EBA rules|8|EBA-2.5, EBA-2.16, EBA-2.25, EBA-GUIDE-001, -003, -005, -006
+   XML-only EBA rules|10|EBA-CUR-001, -002, -004, EBA-2.5, EBA-2.16, EBA-2.25, EBA-GUIDE-001, -003, -005, -006
    CSV-only format rules|40|CSV-001 -- CSV-062
-   Shared EBA rules|17|EBA-ENTITY, EBA-DEC, EBA-CUR, EBA-UNIT, EBA-REP, EBA-2.16.1, EBA-2.24, EBA-GUIDE-002/-004/-007
+   Shared EBA rules|15|EBA-ENTITY, EBA-DEC, EBA-CUR, EBA-UNIT, EBA-REP, EBA-2.16.1, EBA-2.24, EBA-GUIDE-002/-004/-007
    Submission naming rules|14|EBA-NAME-001 -- EBA-NAME-071
    **Total unique rules**|**99 + 14 naming**|
 
@@ -588,6 +586,6 @@ Effective rules per format:
    :widths: 10, 10, 80
    :delim: |
 
-   XML|59|34 XML-only + 8 XML-only EBA + 17 shared EBA
-   CSV|57|40 CSV-only + 17 shared EBA
+   XML|59|34 XML-only + 10 XML-only EBA + 15 shared EBA
+   CSV|55|40 CSV-only + 15 shared EBA
    Naming|14|Applied to both formats when ``eba=True``

@@ -364,7 +364,7 @@
     "message": "All monetary facts without CCA dimension MUST use a single reporting currency: {detail}",
     "severity": "ERROR",
     "xml": true,
-    "csv": true,
+    "csv": false,
     "eba": true,
     "post_conversion": false,
     "eba_ref": "3.1"
@@ -374,7 +374,7 @@
     "message": "Facts with CCA dimension MUST be expressed in their currency of denomination: {detail}",
     "severity": "ERROR",
     "xml": true,
-    "csv": true,
+    "csv": false,
     "eba": true,
     "post_conversion": false,
     "eba_ref": "3.1"
