@@ -30,7 +30,7 @@ _LEGACY = "http://standard.iso.org/iso/17442"
 _LEI = "529900T8BM49AURSDO55"
 
 
-def _xbrl(body: str = "", schema_ref: str = "") -> bytes:
+def _xbrl(body: str = "", schema_ref: str = "", filing_indicator: bool = False) -> bytes:
     ref = (
         f'<link:schemaRef xlink:type="simple" xlink:href="{schema_ref}" '
         'xmlns:xlink="http://www.w3.org/1999/xlink"/>'
@@ -41,7 +41,7 @@ def _xbrl(body: str = "", schema_ref: str = "") -> bytes:
     fi = (
         '<find:fIndicators><find:filingIndicator contextRef="c1">X_01.00'
         "</find:filingIndicator></find:fIndicators>"
-        if schema_ref
+        if schema_ref or filing_indicator
         else ""
     )
     return (
@@ -248,7 +248,8 @@ class TestEBAEntity002Value:
         assert _run(xml, "EBA-ENTITY-002") == []
 
     def test_dot_skipped_without_module(self) -> None:
-        xml = _xbrl(_context(period="2023-12-31"))
+        """The reference date resolves (filing indicator present); only the module is missing."""
+        xml = _xbrl(_context(period="2023-12-31"), filing_indicator=True)
         assert _run(xml, "EBA-ENTITY-002") == []
 
     def test_rs_without_dot_after_cutoff_rejected(self) -> None:
@@ -258,8 +259,20 @@ class TestEBAEntity002Value:
         assert "dot" in findings[0].message
 
     def test_rs_bare_lei_after_cutoff_single_finding(self) -> None:
+        """The suffix is mandatory here, so the fix is adding it, not the LEI scheme."""
         xml = _xbrl(_context(scheme=_RS, identifier=_LEI, period="2023-12-31"), _LR_XSD)
-        assert len(_run(xml, "EBA-ENTITY-002")) == 1
+        findings = _run(xml, "EBA-ENTITY-002")
+        assert len(findings) == 1
+        assert f"{_LEI}.IND" in findings[0].message
+        assert "http://standards.iso.org/iso/17442" not in findings[0].message
+
+    def test_rs_bare_lei_before_cutoff_mentions_both_fixes(self) -> None:
+        for period, schema_ref in (("2021-12-31", _LR_XSD), ("2023-12-31", _CON_XSD)):
+            xml = _xbrl(_context(scheme=_RS, identifier=_LEI, period=period), schema_ref)
+            findings = _run(xml, "EBA-ENTITY-002")
+            assert len(findings) == 1, period
+            assert "http://standards.iso.org/iso/17442" in findings[0].message, period
+            assert f"{_LEI}.CRDLIQSUBGRP" in findings[0].message, period
 
     def test_qualified_scheme_empty_value_rejected(self) -> None:
         xml = _xbrl(_context(scheme="https://eurofiling.info/eu/rs", identifier=""))

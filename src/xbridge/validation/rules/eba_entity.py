@@ -203,16 +203,27 @@ def _check_identifier_value(
             )
             return
     elif _LEI_BASE_RE.match(upper):
-        fail(
-            f"Reporting subject '{value}' is a bare LEI, which requires the scheme "
-            f"'{_LEI_SCHEME}' ('{_RS_SCHEME}' is for values with a suffix)."
-        )
+        if _requires_dot_qualifier(ctx, reference_date):
+            # The suffix is mandatory here, so switching to the LEI scheme would not help.
+            fail(
+                f"Reporting subject '{value}' is a bare LEI, but from reference date "
+                f"{_DOT_QUALIFIER_FROM.isoformat()} modules without _con/_ind need a dot "
+                f"qualifier: keep the scheme '{_RS_SCHEME}' and add the suffix of the report "
+                f"(e.g. '{upper}.IND' or '{upper}.CON')."
+            )
+        else:
+            fail(
+                f"Reporting subject '{value}' is a bare LEI under the scheme '{_RS_SCHEME}': "
+                f"use the scheme '{_LEI_SCHEME}', or keep '{_RS_SCHEME}' and add the suffix "
+                f"of the report (e.g. '{upper}.CRDLIQSUBGRP')."
+            )
         return
 
     if not has_dot and _requires_dot_qualifier(ctx, reference_date):
         fail(
             f"Reporting subject '{value}' has no dot ('.') qualifier, which is mandatory "
-            f"from reference date 2022-12-31 for modules without _con/_ind in their name."
+            f"from reference date {_DOT_QUALIFIER_FROM.isoformat()} for modules without "
+            f"_con/_ind in their name."
         )
 
 
