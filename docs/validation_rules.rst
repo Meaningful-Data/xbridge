@@ -226,7 +226,7 @@ Structural and compliance checks on xBRL-XML instances.
 
    EBA-2.5|WARNING|Yes|2.5|XML comments are ignored; data SHOULD only appear in contexts, units, and facts. *(xmlCommentPresent)*
    EBA-2.16|ERROR|Yes|2.16|XBRL-XML reports MUST NOT contain duplicate facts: same concept, dimensions and unit (and ``xml:lang`` for non-numeric facts), whatever their value or ``@decimals``. *(duplicateFactXBRL-XML)*
-   EBA-2.16.1|ERROR|Yes|2.16|No multi-unit fact sets; facts MUST NOT differ only by unit. *(factsDifferingOnlyByUnit)*
+   EBA-2.16.1|ERROR|Yes|2.16.1|No multi-unit fact sets; facts MUST NOT differ only by unit. *(factsDifferingOnlyByUnit)*
    EBA-2.24|ERROR|Yes|2.24|Monetary units MUST be basic ISO 4217 without scaling. *(nonBasicMonetaryUnit)*
    EBA-2.25|WARNING|Yes|2.25|Footnotes are ignored. ``link:footnoteLink`` SHOULD NOT be present. *(footnotePresent)*
 
