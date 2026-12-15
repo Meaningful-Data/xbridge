@@ -92,7 +92,8 @@ class ValidationContext:
                 entries = zf.namelist()
         except (BadZipFile, FileNotFoundError):
             return ""
-        if not entries:
+        # A flat package can contain only reports/ if META-INF is missing.
+        if not entries or "reports/report.json" in entries:
             return ""
         first_components: set[str] = set()
         for entry in entries:

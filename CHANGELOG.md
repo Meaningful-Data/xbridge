@@ -9,12 +9,14 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 ## [Unreleased]
 
 ### Added
+- **EBA-2.26** warns when an XML or CSV report omits the generating software ID, version or creation date. The converter now writes these fields to `reports/report.json` (#141).
 - **CSV-027: `parameters.csv` MUST only contain parameters defined by the module**: EBA Filing Rules v5.9 (Examples › xBRL-CSV reports › b. parameters.csv) only allow parameters defined in the taxonomy metadata. The new rule reports an ERROR naming every parameter of `parameters.csv` that the module does not declare (#137).
 
 ### Changed
 - **Validation docs reference the EBA Filing Rules v5.9** (June 2026, EBA/XBRL/2026/06) instead of v5.8, with a link to the official PDF. v5.9 only amends the `parameters.csv` rule (Examples › xBRL-CSV reports › b. parameters.csv), implemented by CSV-027 (#137).
 
 ### Fixed
+- **CSV-040** now reports invalid UTF-8 in `parameters.csv`, `FilingIndicators.csv` and `report.json` without interrupting validation. **CSV-012** now rejects a populated `documentInfo.taxonomy` in EBA reports (#141).
 - **`parameters.csv` no longer contains parameters the module does not declare**: the converter wrote `baseCurrency` (taken from the first currency unit of the instance) for modules that never reference `$baseCurrency`, such as `p3dh_pillar3_4.4`, `rem_gap_*` or `sbp_rm_*`. Only the parameters declared by the module are now written. `Module` exposes them as `declared_parameters`, read from the taxonomy JSON by the loader and serialized as `parameters`; modules serialized without that field derive them from the `$` references of their variables (or the columns of headers-architecture tables, such as DORA), plus `entityID`, `refPeriod` and `baseLanguage` (#137).
 - **EBA-GUIDE-003** now warns only about fact IDs unused by local XLinks. A footnote locator pointing to a fact no longer triggers an unused ID warning. The rule registry and validation tables now cite the correct sections of EBA Filing Rules v5.9 for EBA-GUIDE-002 through EBA-GUIDE-007 and EBA-2.16.1 (#142).
 

@@ -7,46 +7,23 @@ from collections import Counter
 from typing import List, Optional, Set, Tuple
 from zipfile import BadZipFile, ZipFile
 
-from xbridge._input_safety import read_zip_entry
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
+from xbridge.validation.rules._helpers import read_report_text
 
 _FILING_INDICATORS_CSV = "reports/FilingIndicators.csv"
 
-_FI_RAW_SENTINEL = "_fi_raw_checked"
 _FI_ROWS_SENTINEL = "_fi_rows_checked"
 
 
 # ── Shared helpers ───────────────────────────────────────────────────
 
 
-def _read_fi_raw(ctx: ValidationContext) -> Optional[bytes]:
-    """Read reports/FilingIndicators.csv bytes from the ZIP."""
-    if _FI_RAW_SENTINEL in ctx.shared_cache:
-        return ctx.shared_cache.get("fi_raw")
-    try:
-        with ZipFile(ctx.file_path) as zf:
-            resolved = ctx.resolve_zip_entry(_FILING_INDICATORS_CSV)
-            if resolved not in zf.namelist():
-                ctx.shared_cache[_FI_RAW_SENTINEL] = True
-                ctx.shared_cache["fi_raw"] = None
-                return None
-            result = read_zip_entry(zf, resolved)
-    except BadZipFile:
-        ctx.shared_cache[_FI_RAW_SENTINEL] = True
-        ctx.shared_cache["fi_raw"] = None
-        return None
-    ctx.shared_cache[_FI_RAW_SENTINEL] = True
-    ctx.shared_cache["fi_raw"] = result
-    return result
-
-
 def _get_header_line(ctx: ValidationContext) -> Optional[str]:
     """Read the first line (header).  Returns None if file is unavailable."""
-    raw = _read_fi_raw(ctx)
-    if raw is None:
+    text = read_report_text(ctx, _FILING_INDICATORS_CSV)
+    if text is None:
         return None
-    text = raw.decode("utf-8-sig")
     lines = text.splitlines()
     if not lines:
         return ""
@@ -61,13 +38,12 @@ def _parse_fi_rows(ctx: ValidationContext) -> Optional[List[Tuple[str, str]]]:
     """
     if _FI_ROWS_SENTINEL in ctx.shared_cache:
         return ctx.shared_cache.get("fi_rows")
-    raw = _read_fi_raw(ctx)
-    if raw is None:
+    text = read_report_text(ctx, _FILING_INDICATORS_CSV)
+    if text is None:
         ctx.shared_cache[_FI_ROWS_SENTINEL] = True
         ctx.shared_cache["fi_rows"] = None
         return None
 
-    text = raw.decode("utf-8-sig")
     lines = text.splitlines()
     if len(lines) < 2:
         ctx.shared_cache[_FI_ROWS_SENTINEL] = True
