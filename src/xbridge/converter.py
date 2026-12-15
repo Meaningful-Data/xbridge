@@ -8,6 +8,7 @@ import csv
 import json
 import warnings
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from shutil import rmtree
 from tempfile import TemporaryDirectory
@@ -16,6 +17,7 @@ from zipfile import ZipFile
 
 import pandas as pd
 
+from xbridge import __version__
 from xbridge.exceptions import (
     DecimalValueError,
     FactReconciliationError,
@@ -240,7 +242,12 @@ class Converter:
                     "documentInfo": {
                         "documentType": "https://xbrl.org/2021/xbrl-csv",
                         "extends": [self.module.url],
-                    }
+                    },
+                    "eba:generatingSoftwareInformation": {
+                        "eba:softwareId": "xbridge",
+                        "eba:softwareVersion": __version__,
+                        "eba:softwareCreationDate": date.today().isoformat(),
+                    },
                 },
                 fl,
             )

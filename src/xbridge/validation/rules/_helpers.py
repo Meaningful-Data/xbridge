@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Dict
+from zipfile import BadZipFile, ZipFile
 
 from lxml import etree
+
+from xbridge._input_safety import read_zip_entry
 
 if TYPE_CHECKING:
     from xbridge.validation._context import ValidationContext
@@ -119,3 +122,24 @@ def build_variable_lookup(ctx: ValidationContext) -> Dict[str, Any]:
                 result[variable.code] = variable
     ctx.shared_cache["variable_lookup"] = result
     return result
+
+
+def read_report_text(ctx: ValidationContext, path: str) -> str | None:
+    """Cache a report metadata file as UTF-8 text, or None if missing or unreadable."""
+    if path in ctx.shared_cache:
+        return ctx.shared_cache[path]
+
+    text = None
+    try:
+        with ZipFile(ctx.file_path) as zf:
+            entry = ctx.resolve_zip_entry(path)
+            if entry in zf.namelist():
+                raw = read_zip_entry(zf, entry)
+                # The JSON object and CSV headers start with ASCII. Without a BOM,
+                # UTF-16/32 can decode as UTF-8 with an embedded NUL at the start.
+                if b"\x00" not in raw[:2]:
+                    text = raw.decode("utf-8-sig")
+    except (BadZipFile, UnicodeDecodeError):
+        pass  # CSV-001 and CSV-040 report these errors.
+    ctx.shared_cache[path] = text
+    return text

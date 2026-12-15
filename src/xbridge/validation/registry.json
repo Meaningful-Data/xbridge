@@ -490,6 +490,16 @@
     "eba_ref": "2.25"
   },
   {
+    "code": "EBA-2.26",
+    "message": "Generating software information SHOULD include an ID, version and creation date: {detail}",
+    "severity": "WARNING",
+    "xml": true,
+    "csv": true,
+    "eba": true,
+    "post_conversion": false,
+    "eba_ref": "2.26"
+  },
+  {
     "code": "EBA-GUIDE-001",
     "message": "Unused namespace prefixes SHOULD NOT be declared: {detail}",
     "severity": "WARNING",
@@ -811,7 +821,7 @@
   },
   {
     "code": "CSV-012",
-    "message": "documentInfo.extends MUST contain exactly one entry point URL: {detail}",
+    "message": "documentInfo.extends MUST contain exactly one entry point URL and documentInfo.taxonomy MUST NOT be populated: {detail}",
     "severity": "ERROR",
     "xml": false,
     "csv": true,
@@ -1001,13 +1011,13 @@
   },
   {
     "code": "CSV-040",
-    "message": "CSV data table files MUST use UTF-8 encoding: {detail}",
+    "message": "Report metadata and CSV data tables MUST use UTF-8 encoding: {detail}",
     "severity": "ERROR",
     "xml": false,
     "csv": true,
     "eba": false,
     "post_conversion": false,
-    "eba_ref": null
+    "eba_ref": "1.4"
   },
   {
     "code": "CSV-041",

@@ -6,11 +6,10 @@ import json
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
-from zipfile import BadZipFile, ZipFile
 
-from xbridge._input_safety import read_zip_entry
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
+from xbridge.validation.rules._helpers import read_report_text
 
 _REPORT_JSON = "reports/report.json"
 _EXPECTED_CSV_DOC_TYPE = "https://xbrl.org/2021/xbrl-csv"
@@ -23,43 +22,21 @@ _PREFIX_RE = re.compile(r"^([A-Za-z_][\w.-]*):(.+)$")
 # ── Shared helpers ───────────────────────────────────────────────────
 
 
-_REPORT_JSON_RAW_SENTINEL = "_report_json_raw_checked"
 _REPORT_JSON_SENTINEL = "_report_json_checked"
-
-
-def _read_report_json_raw(ctx: ValidationContext) -> Optional[bytes]:
-    """Read reports/report.json bytes from the ZIP.  Returns None if unavailable."""
-    if _REPORT_JSON_RAW_SENTINEL in ctx.shared_cache:
-        return ctx.shared_cache.get("report_json_raw")
-    try:
-        with ZipFile(ctx.file_path) as zf:
-            resolved = ctx.resolve_zip_entry(_REPORT_JSON)
-            if resolved not in zf.namelist():
-                ctx.shared_cache[_REPORT_JSON_RAW_SENTINEL] = True
-                ctx.shared_cache["report_json_raw"] = None
-                return None
-            result = read_zip_entry(zf, resolved)
-    except BadZipFile:
-        ctx.shared_cache[_REPORT_JSON_RAW_SENTINEL] = True
-        ctx.shared_cache["report_json_raw"] = None
-        return None
-    ctx.shared_cache[_REPORT_JSON_RAW_SENTINEL] = True
-    ctx.shared_cache["report_json_raw"] = result
-    return result
 
 
 def _parse_report_json(ctx: ValidationContext) -> Optional[Dict[str, Any]]:
     """Parse reports/report.json.  Returns None if unavailable or invalid JSON."""
     if _REPORT_JSON_SENTINEL in ctx.shared_cache:
         return ctx.shared_cache.get("report_json")
-    raw = _read_report_json_raw(ctx)
-    if raw is None:
+    text = read_report_text(ctx, _REPORT_JSON)
+    if text is None:
         ctx.shared_cache[_REPORT_JSON_SENTINEL] = True
         ctx.shared_cache["report_json"] = None
         return None
     try:
-        data = json.loads(raw)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+        data = json.loads(text)
+    except json.JSONDecodeError:
         ctx.shared_cache[_REPORT_JSON_SENTINEL] = True
         ctx.shared_cache["report_json"] = None
         return None
@@ -102,13 +79,13 @@ def _normalize_extends_url(url: str) -> str:
 @rule_impl("CSV-010")
 def check_report_json_valid(ctx: ValidationContext) -> None:
     """report.json MUST be valid JSON."""
-    raw = _read_report_json_raw(ctx)
-    if raw is None:
-        return  # CSV-004 handles missing report.json
+    text = read_report_text(ctx, _REPORT_JSON)
+    if text is None:
+        return  # CSV-004 and CSV-040 handle missing or unreadable metadata
 
     try:
-        json.loads(raw)
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        json.loads(text)
+    except json.JSONDecodeError as exc:
         ctx.add_finding(
             location=_REPORT_JSON,
             context={"detail": str(exc)},
@@ -148,7 +125,7 @@ def check_document_type(ctx: ValidationContext) -> None:
 
 @rule_impl("CSV-012")
 def check_extends_single_entry(ctx: ValidationContext) -> None:
-    """documentInfo.extends MUST contain exactly one entry point URL."""
+    """The only taxonomy reference must be a single entry point in extends."""
     data = _parse_report_json(ctx)
     if data is None:
         return
@@ -156,6 +133,12 @@ def check_extends_single_entry(ctx: ValidationContext) -> None:
     doc_info = data.get("documentInfo")
     if not isinstance(doc_info, dict):
         return  # CSV-011 handles
+
+    if doc_info.get("taxonomy"):
+        ctx.add_finding(
+            location=_REPORT_JSON,
+            context={"detail": "documentInfo.taxonomy must not be populated"},
+        )
 
     extends = doc_info.get("extends")
     if not isinstance(extends, list):
@@ -210,8 +193,8 @@ def check_extends_known_entry_point(ctx: ValidationContext) -> None:
 # ── CSV-014 ──────────────────────────────────────────────────────────
 
 
-def _find_duplicate_keys(raw: bytes) -> List[Tuple[str, str]]:
-    """Scan JSON bytes for duplicate keys.  Returns list of (path, key) tuples."""
+def _find_duplicate_keys(text: str) -> List[Tuple[str, str]]:
+    """Scan JSON text for duplicate keys.  Returns list of (path, key) tuples."""
     duplicates: List[Tuple[str, str]] = []
     path_stack: List[str] = []
 
@@ -227,21 +210,21 @@ def _find_duplicate_keys(raw: bytes) -> List[Tuple[str, str]]:
     # We need to track nesting. The pairs_hook is called bottom-up,
     # so we cannot easily track path with it alone.  A simpler approach:
     # just detect duplicates at any level and report the key name.
-    json.loads(raw, object_pairs_hook=pairs_hook)
+    json.loads(text, object_pairs_hook=pairs_hook)
     return duplicates
 
 
 @rule_impl("CSV-014")
 def check_json_constraints(ctx: ValidationContext) -> None:
     """JSON representation constraints: no duplicate keys, correct types."""
-    raw = _read_report_json_raw(ctx)
-    if raw is None:
+    text = read_report_text(ctx, _REPORT_JSON)
+    if text is None:
         return
 
     # Check for duplicate keys
     try:
-        duplicates = _find_duplicate_keys(raw)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+        duplicates = _find_duplicate_keys(text)
+    except json.JSONDecodeError:
         return  # CSV-010 handles
 
     for _path, key in duplicates:

@@ -88,6 +88,11 @@ not repeat checks that are guaranteed by construction:
 * **Taxonomy conformance**: Already validated on the XML source.
 * **Logical checks already applied to XML**: Entity identification, period validity, decimals validity, filing indicator codes — already enforced on the XML input.
 
+The converter writes ``eba:generatingSoftwareInformation`` to ``reports/report.json``
+alongside ``documentInfo``. It records ``xbridge``, the installed version and the
+local conversion date (``YYYY-MM-DD``). Post-conversion validation therefore skips
+**EBA-2.26** for the generated CSV package.
+
 When ``post_conversion=True``, all CSV rules with **Post-conv. = No** are
 skipped. Only EBA semantic checks explicitly marked **Post-conv. = Yes** survive
 — specifically the unit, representation, additional, and guidance checks.
@@ -393,7 +398,7 @@ Module Structure
         ├── eba_decimals.py       # EBA-DEC-001 – EBA-DEC-004 (shared)
         ├── eba_currency.py       # EBA-CUR-001 – EBA-CUR-004 (shared)
         ├── eba_units.py          # EBA-UNIT-001/002 (shared)
-        ├── eba_additional.py     # EBA-2.5, EBA-2.16.1, EBA-2.24, EBA-2.25
+        ├── eba_additional.py     # EBA-2.5, EBA-2.16.1, EBA-2.24, EBA-2.25, EBA-2.26
         └── eba_guidance.py       # EBA-GUIDE-001 – EBA-GUIDE-007
 
 Rule Selection Logic
