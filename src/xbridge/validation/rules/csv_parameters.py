@@ -14,6 +14,7 @@ from xbridge.validation._registry import rule_impl
 from xbridge.validation.rules._helpers import (
     CSV_INFINITE_DECIMALS,
     XML_INFINITE_DECIMALS,
+    read_report_text,
 )
 
 _PARAMETERS_CSV = "reports/parameters.csv"
@@ -39,29 +40,7 @@ _TYPE_TO_PARAM: Dict[str, str] = {
 # ── Shared helpers ───────────────────────────────────────────────────
 
 
-_PARAMETERS_RAW_SENTINEL = "_parameters_raw_checked"
 _PARAMETERS_SENTINEL = "_parameters_checked"
-
-
-def _read_parameters_raw(ctx: ValidationContext) -> Optional[bytes]:
-    """Read reports/parameters.csv bytes from the ZIP.  Returns None if unavailable."""
-    if _PARAMETERS_RAW_SENTINEL in ctx.shared_cache:
-        return ctx.shared_cache.get("parameters_raw")
-    try:
-        with ZipFile(ctx.file_path) as zf:
-            resolved = ctx.resolve_zip_entry(_PARAMETERS_CSV)
-            if resolved not in zf.namelist():
-                ctx.shared_cache[_PARAMETERS_RAW_SENTINEL] = True
-                ctx.shared_cache["parameters_raw"] = None
-                return None
-            result = read_zip_entry(zf, resolved)
-    except BadZipFile:
-        ctx.shared_cache[_PARAMETERS_RAW_SENTINEL] = True
-        ctx.shared_cache["parameters_raw"] = None
-        return None
-    ctx.shared_cache[_PARAMETERS_RAW_SENTINEL] = True
-    ctx.shared_cache["parameters_raw"] = result
-    return result
 
 
 def _parse_parameters(ctx: ValidationContext) -> Optional[Dict[str, str]]:
@@ -73,13 +52,12 @@ def _parse_parameters(ctx: ValidationContext) -> Optional[Dict[str, str]]:
     """
     if _PARAMETERS_SENTINEL in ctx.shared_cache:
         return ctx.shared_cache.get("parameters")
-    raw = _read_parameters_raw(ctx)
-    if raw is None:
+    text = read_report_text(ctx, _PARAMETERS_CSV)
+    if text is None:
         ctx.shared_cache[_PARAMETERS_SENTINEL] = True
         ctx.shared_cache["parameters"] = None
         return None
 
-    text = raw.decode("utf-8-sig")  # strip BOM if present
     lines = text.splitlines()
     if len(lines) < 2:
         ctx.shared_cache[_PARAMETERS_SENTINEL] = True
@@ -101,10 +79,9 @@ def _parse_parameters(ctx: ValidationContext) -> Optional[Dict[str, str]]:
 
 def _get_header_line(ctx: ValidationContext) -> Optional[str]:
     """Read the first line (header) of parameters.csv.  Returns None if unavailable."""
-    raw = _read_parameters_raw(ctx)
-    if raw is None:
+    text = read_report_text(ctx, _PARAMETERS_CSV)
+    if text is None:
         return None
-    text = raw.decode("utf-8-sig")
     lines = text.splitlines()
     if not lines:
         return ""

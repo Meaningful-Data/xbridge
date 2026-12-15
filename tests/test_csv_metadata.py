@@ -192,6 +192,14 @@ class TestCSV012ExtendsSingle:
         results = _write_and_validate(_csv_zip())
         assert _findings_for(results, "CSV-012") == []
 
+    def test_populated_taxonomy(self) -> None:
+        data = _csv_zip(_report(taxonomy=["https://example.org/extra.xsd"]))
+        findings = _findings_for(_write_and_validate(data), "CSV-012")
+        assert len(findings) == 1
+        assert "taxonomy" in findings[0].message
+        assert not _findings_for(_write_and_validate(data, eba=False), "CSV-012")
+        assert not _findings_for(_write_and_validate(_csv_zip(_report(taxonomy=[]))), "CSV-012")
+
     def test_empty_extends(self):
         report = _report(extends=[])
         results = _write_and_validate(_csv_zip(report))

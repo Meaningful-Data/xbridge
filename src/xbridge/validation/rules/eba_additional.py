@@ -1,8 +1,8 @@
-"""EBA-2.5, EBA-2.16, EBA-2.16.1, EBA-2.24, EBA-2.25: Additional EBA checks.
+"""EBA-2.5, EBA-2.16, EBA-2.16.1, EBA-2.24, EBA-2.25, EBA-2.26: Additional EBA checks.
 
 EBA-2.5 (comments), EBA-2.16 (duplicate facts) and EBA-2.25 (footnote
 links) are XML-only.
-EBA-2.16.1 (multi-unit fact sets) and EBA-2.24 (basic ISO 4217) are
+EBA-2.16.1 (multi-unit fact sets), EBA-2.24 (basic ISO 4217) and EBA-2.26 (software) are
 shared rules with both XML and CSV implementations.
 
 EBA-2.5 and EBA-2.25 reuse the single-pass document scan from
@@ -28,6 +28,7 @@ from xbridge.validation.rules.csv_data_tables import (
     _iter_data_tables,
     _parse_header,
 )
+from xbridge.validation.rules.csv_metadata import _REPORT_JSON, _parse_report_json
 from xbridge.validation.rules.csv_parameters import _parse_parameters
 from xbridge.validation.rules.xml_document import _scan
 
@@ -505,3 +506,46 @@ def check_basic_iso4217_csv(ctx: ValidationContext) -> None:
                         )
                     },
                 )
+
+
+# ---------------------------------------------------------------------------
+# EBA-2.26  Generating software information
+# ---------------------------------------------------------------------------
+
+
+@rule_impl("EBA-2.26", format="xml")
+def check_xml_generating_software(ctx: ValidationContext) -> None:
+    """Look for a complete instance-generator instruction before the document element."""
+    if ctx.xml_root is None:
+        return
+    root = ctx.xml_root.getroottree().getroot()
+    for node in root.itersiblings(preceding=True):
+        if (
+            not isinstance(node, etree._ProcessingInstruction)
+            or node.target != "instance-generator"
+        ):
+            continue
+        if all(node.get(key, "").strip() for key in ("id", "version", "creationdate")):
+            return
+    ctx.add_finding(
+        location="document",
+        context={"detail": "expected an instance-generator with id, version and creationdate"},
+    )
+
+
+@rule_impl("EBA-2.26", format="csv")
+def check_csv_generating_software(ctx: ValidationContext) -> None:
+    """Check the generating software information in report.json."""
+    report = _parse_report_json(ctx)
+    if report is None:
+        return
+    info = report.get("eba:generatingSoftwareInformation")
+    fields = ("eba:softwareId", "eba:softwareVersion", "eba:softwareCreationDate")
+    if not isinstance(info, dict):
+        info = {}
+    missing = [key for key in fields if not isinstance(info.get(key), str) or not info[key].strip()]
+    if missing:
+        ctx.add_finding(
+            location=_REPORT_JSON,
+            context={"detail": f"eba:generatingSoftwareInformation lacks {', '.join(missing)}"},
+        )

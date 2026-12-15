@@ -116,6 +116,11 @@ What's New
 **Unreleased**
 
 * **New validation rule CSV-027** (ERROR, CSV, EBA): ``parameters.csv`` MUST only contain the parameters defined by the module, as required by the EBA Filing Rules v5.9 (Examples › xBRL-CSV reports › b. parameters.csv). Each parameter the module does not declare (e.g. ``baseCurrency`` in ``p3dh_pillar3_4.4``) is reported by name (#137)
+* **Reporting subject follows EBA Filing Rules v5.9 §3.6** (#138):
+
+  * **Legacy LEI scheme accepted**: ``http://standard.iso.org/iso/17442`` (missing "s"), still accepted by the EBA, is no longer rejected by **EBA-ENTITY-001**; the new **EBA-ENTITY-003** (WARNING, XML) asks to switch to ``http://standards.iso.org/iso/17442``. The converter now writes such instances as ``entityID`` ``lei:<LEI>`` instead of ``rs:<LEI>``
+  * **Stricter EBA-ENTITY-002** (XML and CSV): the reporting subject must be uppercase; a bare LEI requires the LEI scheme and a subject with a suffix (``.CON``, ``.IND``, ``.CRDLIQSUBGRP``...) requires ``https://eurofiling.info/eu/rs``; from reference date 2022-12-31, modules without ``_con``/``_ind`` in their name require the dot qualifier (e.g. ``rs:<LEI>.CON``). Reports that passed before, such as ``lei:<LEI>.CON`` or a bare LEI on ``corep_lr`` 2023, are now reported as errors with ``eba=True``
+* **EBA-GUIDE-003 reports only unused fact IDs**: a fact ``@id`` referenced by a footnote locator in the same report (``#f1`` or ``#element(f1)``) is no longer flagged. The ``eba_ref`` of EBA-GUIDE-002..007 and EBA-2.16.1 now cite their own sections of the Filing Rules v5.9 (#142)
 * **New validation rule EBA-2.16** (ERROR, XML, EBA): XBRL-XML reports MUST NOT contain duplicate facts (same concept, dimensions and unit, and ``xml:lang`` for string facts), as required by the EBA Filing Rules 2.16 (#140)
 * **Fact-level EBA checks aligned with the Filing Rules**: **XML-040** also reports numeric facts without ``@decimals``; **EBA-DEC-001** allows -6 only for FP, ESG, Pillar 3 and REM_DBM; **CSV-046** detects the decimals suffix in fact values (``78920030d-4``); **EBA-CUR-003** checks only currency-of-denomination facts and ``eba_CU:x1``; **EBA-CUR-001/002** are XML-only (#140)
 

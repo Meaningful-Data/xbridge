@@ -176,8 +176,9 @@ Structural and compliance checks on xBRL-XML instances.
    :widths: 15, 10, 5, 8, 62
    :delim: |
 
-   EBA-ENTITY-001|ERROR|Yes|2.8|The entity identifier ``@scheme`` MUST be one of the accepted schemes (``http://standards.iso.org/iso/17442`` for LEI, ``https://eurofiling.info/eu/rs`` for qualified identifiers). *(inappropriateScheme)*
-   EBA-ENTITY-002|ERROR|Yes|2.8|The entity identifier value MUST follow the reporting subject conventions (LEI format, consolidation suffix, etc.). *(unacceptableIdentifier)*
+   EBA-ENTITY-001|ERROR|Yes|2.8, 3.6|The entity identifier ``@scheme`` MUST be one of the accepted schemes (``http://standards.iso.org/iso/17442`` for LEI, ``https://eurofiling.info/eu/rs`` for qualified identifiers). The legacy LEI scheme ``http://standard.iso.org/iso/17442`` (missing "s") is still accepted, see EBA-ENTITY-003. *(inappropriateScheme)*
+   EBA-ENTITY-002|ERROR|Yes|2.8, 3.6|The entity identifier value MUST follow the reporting subject conventions: written in uppercase; a bare 20-character LEI uses the LEI scheme and a value with a suffix (``.CON``, ``.IND``, ``.CRDLIQSUBGRP``, ``.MEMSTAAGG...``, ``.AUTALL``) uses the ``rs`` scheme; from reference date 2022-12-31, modules without ``_con``/``_ind`` in their name require the dot (``.``) qualifier (skipped when the module or reference date cannot be resolved). *(unacceptableIdentifier)*
+   EBA-ENTITY-003|WARNING|Yes|3.6|The legacy LEI scheme ``http://standard.iso.org/iso/17442`` (missing "s") SHOULD be replaced by ``http://standards.iso.org/iso/17442``. *(incorrectLeiScheme)*
 
 1.11 Decimals Accuracy
 -----------------------
@@ -229,6 +230,7 @@ Structural and compliance checks on xBRL-XML instances.
    EBA-2.16.1|ERROR|Yes|2.16.1|No multi-unit fact sets; facts MUST NOT differ only by unit. *(factsDifferingOnlyByUnit)*
    EBA-2.24|ERROR|Yes|2.24|Monetary units MUST be basic ISO 4217 without scaling. *(nonBasicMonetaryUnit)*
    EBA-2.25|WARNING|Yes|2.25|Footnotes are ignored. ``link:footnoteLink`` SHOULD NOT be present. *(footnotePresent)*
+   EBA-2.26|WARNING|Yes|2.26|An ``instance-generator`` processing instruction before the root element SHOULD provide ``id``, ``version`` and ``creationdate``. *(missingOrIncorrectSoftwareInformation)*
 
 1.15 Guidance
 -------------
@@ -275,7 +277,7 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
    CSV-002|ERROR|No|--|No|The ZIP MUST contain ``META-INF/reportPackage.json``.
    CSV-003|ERROR|No|--|No|``reportPackage.json`` ``documentType`` MUST be ``"https://xbrl.org/report-package/2023"``.
    CSV-004|ERROR|No|--|No|The ZIP MUST contain exactly one ``reports/`` folder with exactly one ``report.json`` file.
-   CSV-005|ERROR|No|--|No|The ZIP archive MUST NOT contain extraneous files (``.DS_Store``, ``Thumbs.db``, ``__MACOSX/``, etc.).
+   CSV-005|ERROR|No|--|No|The ZIP archive MUST NOT contain extraneous files (``.DS_Store``, ``Thumbs.db``, ``__MACOSX/``, etc.). If ``report.json`` fails CSV-040, the validator cannot check which CSV tables it declares and skips those files here.
    CSV-006|ERROR|No|--|No|The ZIP archive MUST contain a single top-level directory (STLD) as required by the XBRL Report Package 1.0 specification.
 
 2.2 Metadata File (report.json)
@@ -288,7 +290,7 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
 
    CSV-010|ERROR|No|--|No|``report.json`` MUST be valid JSON.
    CSV-011|ERROR|No|--|No|``documentInfo.documentType`` MUST be ``"https://xbrl.org/2021/xbrl-csv"``.
-   CSV-012|ERROR|Yes|1.5|No|``documentInfo.extends`` MUST contain exactly one entry point URL.
+   CSV-012|ERROR|Yes|1.5|No|``documentInfo.extends`` MUST contain exactly one entry point URL. ``documentInfo.taxonomy`` MUST NOT be populated.
    CSV-013|ERROR|Yes|1.5|No|The ``extends`` URL MUST resolve to a published JSON entry point. *(inappropriateTaxonomyRef)*
    CSV-014|ERROR|No|--|No|JSON representation constraints MUST be met (no duplicate keys, correct types).
    CSV-015|ERROR|No|--|No|All namespace prefixes used in dimension values MUST be declared in ``documentInfo.namespaces``.
@@ -334,7 +336,7 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
    :widths: 8, 8, 5, 8, 8, 63
    :delim: |
 
-   CSV-040|ERROR|No|--|No|CSV files MUST use UTF-8 encoding.
+   CSV-040|ERROR|No|1.4|No|Data tables, ``parameters.csv``, ``FilingIndicators.csv`` and ``report.json`` MUST use UTF-8, with or without a BOM.
    CSV-041|ERROR|No|--|No|The first row MUST be the header row. No header cell may be empty.
    CSV-042|ERROR|Yes|--|No|All columns defined in the corresponding JSON metadata MUST be present in the CSV header.
    CSV-043|ERROR|No|--|No|Each row MUST contain the same number of fields as the header.
@@ -376,8 +378,8 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
    :widths: 15, 8, 5, 8, 8, 56
    :delim: |
 
-   EBA-ENTITY-001|ERROR|Yes|2.8|No|The ``entityID`` parameter scheme MUST be one of the accepted schemes. *(inappropriateScheme)*
-   EBA-ENTITY-002|ERROR|Yes|2.8|No|The ``entityID`` parameter value MUST follow the reporting subject conventions. *(unacceptableIdentifier)*
+   EBA-ENTITY-001|ERROR|Yes|2.8, 3.6|No|The ``entityID`` parameter scheme MUST be one of the accepted schemes. *(inappropriateScheme)*
+   EBA-ENTITY-002|ERROR|Yes|2.8, 3.6|No|The ``entityID`` parameter value MUST follow the reporting subject conventions (uppercase, scheme consistent with the presence of a suffix, dot qualifier from 2022-12-31 for modules without ``_con``/``_ind``). *(unacceptableIdentifier)*
 
 2.9 Decimals Accuracy
 ----------------------
@@ -433,6 +435,7 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
 
    EBA-2.16.1|ERROR|Yes|2.16.1|Yes|No multi-unit fact sets. *(factsDifferingOnlyByUnit)*
    EBA-2.24|ERROR|Yes|2.24|Yes|Monetary units MUST be basic ISO 4217, no scaling.
+   EBA-2.26|WARNING|Yes|2.26|No|In ``report.json``, ``eba:generatingSoftwareInformation`` SHOULD provide ``eba:softwareId``, ``eba:softwareVersion`` and ``eba:softwareCreationDate``. *(missingOrIncorrectSoftwareInformation)*
 
 2.14 Guidance
 -------------
@@ -572,11 +575,11 @@ Rule Coverage Summary
    :delim: |
 
    XML-only format rules|34|XML-001 -- XML-072
-   XML-only EBA rules|10|EBA-CUR-001, -002, -004, EBA-2.5, EBA-2.16, EBA-2.25, EBA-GUIDE-001, -003, -005, -006
+   XML-only EBA rules|11|EBA-CUR-001, -002, -004, EBA-ENTITY-003, EBA-2.5, EBA-2.16, EBA-2.25, EBA-GUIDE-001, -003, -005, -006
    CSV-only format rules|40|CSV-001 -- CSV-062
-   Shared EBA rules|15|EBA-ENTITY, EBA-DEC, EBA-CUR, EBA-UNIT, EBA-REP, EBA-2.16.1, EBA-2.24, EBA-GUIDE-002/-004/-007
+   Shared EBA rules|15|EBA-ENTITY, EBA-DEC, EBA-CUR, EBA-UNIT, EBA-DATE, EBA-2.16.1, EBA-2.24, EBA-GUIDE-002/-004/-007
    Submission naming rules|14|EBA-NAME-001 -- EBA-NAME-071
-   **Total unique rules**|**99 + 14 naming**|
+   **Total unique rules**|**101 + 13 naming**|
 
 Effective rules per format:
 
@@ -588,3 +591,6 @@ Effective rules per format:
    XML|59|34 XML-only + 10 XML-only EBA + 15 shared EBA
    CSV|55|40 CSV-only + 15 shared EBA
    Naming|14|Applied to both formats when ``eba=True``
+   XML|60|34 XML-only + 8 XML-only EBA + 18 shared EBA
+   CSV|59|41 CSV-only + 18 shared EBA
+   Naming|12|11 shared + 1 format-specific rule when ``eba=True``

@@ -1,4 +1,4 @@
-"""Tests for EBA-2.5, EBA-2.16, EBA-2.16.1, EBA-2.24, EBA-2.25: additional checks."""
+"""Tests for EBA-2.5, EBA-2.16, EBA-2.16.1, EBA-2.24, EBA-2.25, EBA-2.26: additional checks."""
 
 import importlib
 import io
@@ -6,10 +6,14 @@ import json
 import os
 import sys
 import zipfile
+from datetime import date
+from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import pytest
 
+from xbridge import __version__
+from xbridge.api import convert_instance
 from xbridge.validation._engine import run_validation
 from xbridge.validation._models import Severity
 from xbridge.validation._registry import _impl_registry
@@ -517,6 +521,75 @@ def _run_csv(data: bytes, rule_id: str) -> list:
         f.flush()
         results = run_validation(f.name, eba=True)
     return [r for r in results if r.rule_id == rule_id]
+
+
+class TestEBA226GeneratingSoftware:
+    def setup_method(self) -> None:
+        _ensure_registered()
+
+    @pytest.mark.parametrize(
+        "instruction",
+        [
+            b"",
+            b'<?instance-generator id="tool" version="1"?>',
+            b'<?instance-generator id="tool" version=" " creationdate="2026-01-01"?>',
+            b'<?software-generator id="tool" version="1" creationdate="2026-01-01"?>',
+        ],
+        ids=["missing", "no-date", "blank-version", "other-target"],
+    )
+    def test_missing_or_incomplete_instruction(self, instruction: bytes) -> None:
+        xml = _xbrl().replace(b"?>", b"?>" + instruction, 1)
+        findings = _run(xml, "EBA-2.26")
+        assert len(findings) == 1
+        assert findings[0].severity == Severity.WARNING
+
+    def test_instruction_in_prolog(self) -> None:
+        pi = b'<?instance-generator version="1" creationdate="2026-01-01" id="tool"?>'
+        assert not _run(_xbrl().replace(b"?>", b"?>" + pi, 1), "EBA-2.26")
+        assert _run(_xbrl(pi.decode()), "EBA-2.26")
+
+    @pytest.mark.parametrize(
+        "info",
+        [
+            None,
+            "tool",
+            {"eba:softwareId": "tool"},
+            {
+                "eba:softwareId": "tool",
+                "eba:softwareVersion": " ",
+                "eba:softwareCreationDate": "2026-01-01",
+            },
+        ],
+        ids=["missing", "not-object", "id-only", "blank-version"],
+    )
+    def test_missing_or_incomplete_csv_information(self, info: object) -> None:
+        report = json.loads(_report_if())
+        if info is not None:
+            report["eba:generatingSoftwareInformation"] = info
+        # Even a flat package missing META-INF still has a readable report.json.
+        data = _make_zip(**{"reports/report.json": json.dumps(report)})
+        findings = _run_csv(data, "EBA-2.26")
+        assert len(findings) == 1
+        assert findings[0].severity == Severity.WARNING
+
+    def test_converted_package(self, tmp_path: Path) -> None:
+        # Use a submission name and a reference date within the DORA module's range.
+        sample = Path(__file__).parent / "test_files" / "sample_dora" / "test1_in.xbrl"
+        source = (
+            tmp_path
+            / "DUMMYLEI123456789012.CON_ES_DORA040000_DORA_2025-12-31_20251231120000000.xbrl"
+        )
+        source.write_bytes(sample.read_bytes().replace(b"2024-12-31", b"2025-12-31"))
+
+        before = date.today()
+        output = convert_instance(source, tmp_path)
+        with zipfile.ZipFile(output) as archive:
+            report = json.loads(archive.read(f"{source.stem}/reports/report.json"))
+        info = report["eba:generatingSoftwareInformation"]
+        assert info["eba:softwareId"] == "xbridge"
+        assert info["eba:softwareVersion"] == __version__
+        assert before <= date.fromisoformat(info["eba:softwareCreationDate"]) <= date.today()
+        assert not run_validation(output, eba=True)
 
 
 # ===================================================================
