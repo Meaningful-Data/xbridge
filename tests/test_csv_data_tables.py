@@ -158,8 +158,9 @@ class TestCSV040Utf8Encoding:
             ("FilingIndicators.csv", b"templateID,reported\ncaf\xe9,true\n"),
             ("report.json", _report().encode("utf-16")),
             ("report.json", _report().encode("utf-32-be")),
+            ("report.json", b'{"note": "caf\xe9", ' + _report().encode()[1:]),
         ],
-        ids=["parameters", "filing-indicators", "utf16-json", "utf32be-json"],
+        ids=["parameters", "filing-indicators", "utf16-json", "utf32be-json", "latin1-json"],
     )
     def test_invalid_package_encoding(self, name: str, content: bytes, eba: bool) -> None:
         entry = f"reports/{name}"
