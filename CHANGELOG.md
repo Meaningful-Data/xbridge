@@ -11,6 +11,7 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 ### Added
 - **EBA-2.26** warns when an XML or CSV report omits the generating software ID, version or creation date. The converter now writes these fields to `reports/report.json` (#141).
 - **CSV-027: `parameters.csv` MUST only contain parameters defined by the module**: EBA Filing Rules v5.9 (Examples › xBRL-CSV reports › b. parameters.csv) only allow parameters defined in the taxonomy metadata. The new rule reports an ERROR naming every parameter of `parameters.csv` that the module does not declare (#137).
+- **EBA-2.16: XBRL-XML reports MUST NOT contain duplicate facts**: EBA Filing Rules 2.16 (duplicateFactXBRL-XML). The new rule reports an ERROR for facts with the same concept, dimensions and unit (and `xml:lang` for string facts and DPM 2.0 `q` metrics, whose type is unknown), whatever their value or `@decimals`. Until now only xBRL-CSV was checked (CSV-052) (#140).
 - **EBA-ENTITY-003** (XML, WARNING): the legacy LEI scheme `http://standard.iso.org/iso/17442` (missing "s"), still accepted by the EBA, is reported with the correct form `http://standards.iso.org/iso/17442` (Filing Rules 3.6, incorrectLeiScheme) (#138).
 
 ### Changed
@@ -23,6 +24,11 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 - **`parameters.csv` no longer contains parameters the module does not declare**: the converter wrote `baseCurrency` (taken from the first currency unit of the instance) for modules that never reference `$baseCurrency`, such as `p3dh_pillar3_4.4`, `rem_gap_*` or `sbp_rm_*`. Only the parameters declared by the module are now written. `Module` exposes them as `declared_parameters`, read from the taxonomy JSON by the loader and serialized as `parameters`; modules serialized without that field derive them from the `$` references of their variables (or the columns of headers-architecture tables, such as DORA), plus `entityID`, `refPeriod` and `baseLanguage` (#137).
 - **EBA-GUIDE-003** now warns only about fact IDs unused by local XLinks. A footnote locator pointing to a fact no longer triggers an unused ID warning. The rule registry and validation tables now cite the correct sections of EBA Filing Rules v5.9 for EBA-GUIDE-002 through EBA-GUIDE-007 and EBA-2.16.1 (#142).
 - **Legacy LEI scheme in conversion**: an instance using `http://standard.iso.org/iso/17442` is now converted with `entityID` `lei:<LEI>`; before it emitted `IdentifierPrefixWarning` and wrote `rs:<LEI>` (#138).
+- **XML-040** also reports numeric facts without `@decimals` (EBA Filing Rules 2.18 (a), missingDecimalsAttribute), except nil facts, which XML-042 reports (#140).
+- **EBA-DEC-001** accepts monetary `@decimals` down to -6 only for FP, ESG, Pillar 3 and the REM_DBM module, as in the Filing Rules 2.18 accuracy table. The other REM modules (`rem_he`, `rem_bm`, `rem_gap`, …) were also accepted at -6; they now need -4 (#140).
+- **CSV-046** reports fact values that use the decimals suffix (e.g. `78920030d-4`, xBRL-CSV 1.0 §4.2.7), as required by the Filing Rules (xBRL-CSV reports extra rules, 1). It only looked for header columns ending in `.decimals`, which are not that feature (#140).
+- **EBA-CUR-003** checks only currency-of-denomination facts (Filing Rules 3.1 (c)): in xBRL-XML, those with `eba_CA:x1` for CCA or `eba_qCA:qx2000` for qAEA. Facts converted to the reporting currency, such as `CUS = eba_CU:ALL` in EUR, are no longer reported. Facts with `eba_CU:x1` (all currencies) must now use the reporting currency: in xBRL-XML the single currency of the other monetary facts, in xBRL-CSV `baseCurrency` (#140).
+- **EBA-CUR-001/002** are registered and documented for xBRL-XML only. They were listed for xBRL-CSV without a CSV implementation, so they never ran there (#140).
 
 ## [2.3.2] - 2026-12-11
 

@@ -41,6 +41,7 @@ class _ScanResult:
 
     __slots__ = (
         "precision_facts",
+        "missing_decimals_facts",
         "bad_decimals_facts",
         "xsi_nil_facts",
         "empty_string_facts",
@@ -49,6 +50,8 @@ class _ScanResult:
     def __init__(self) -> None:
         # XML-040: fact labels with @precision
         self.precision_facts: List[str] = []
+        # XML-040: numeric fact labels without @decimals (nor @precision)
+        self.missing_decimals_facts: List[str] = []
         # XML-041: (label, decimals_value)
         self.bad_decimals_facts: List[Tuple[str, str]] = []
         # XML-042: fact labels with @xsi:nil
@@ -75,12 +78,17 @@ def _scan(root: etree._Element) -> _ScanResult:
 
         label = fact_label(child)
 
-        # XML-040: no @precision
+        # XML-040: accuracy expressed with @decimals, never @precision.
+        # A numeric fact (with @unitRef) must carry @decimals; one already
+        # flagged for @precision, or nil (no value, so no accuracy, and
+        # reported by XML-042), is not flagged again.
+        decimals = child.get("decimals")
         if child.get("precision") is not None:
             r.precision_facts.append(label)
+        elif child.get("unitRef") is not None and decimals is None and child.get(_XSI_NIL) is None:
+            r.missing_decimals_facts.append(label)
 
         # XML-041: valid @decimals
-        decimals = child.get("decimals")
         if decimals is not None and not _is_valid_decimals(decimals):
             r.bad_decimals_facts.append((label, decimals))
 
@@ -99,13 +107,16 @@ def _scan(root: etree._Element) -> _ScanResult:
 
 
 # ---------------------------------------------------------------------------
-# XML-040  No precision attribute
+# XML-040  Accuracy expressed with @decimals
 # ---------------------------------------------------------------------------
 
 
 @rule_impl("XML-040")
 def check_no_precision(ctx: ValidationContext) -> None:
-    """The @decimals attribute MUST be used, not @precision."""
+    """Numeric facts MUST express their accuracy with @decimals, not @precision.
+
+    EBA Filing Rules 2.17 (no @precision) and 2.18 (a) (missingDecimalsAttribute).
+    """
     root = ctx.xml_root
     if root is None:
         return
@@ -114,6 +125,11 @@ def check_no_precision(ctx: ValidationContext) -> None:
         ctx.add_finding(
             location=f"fact:{label}",
             context={"detail": f"Fact '{label}' uses @precision instead of @decimals."},
+        )
+    for label in scan.missing_decimals_facts:
+        ctx.add_finding(
+            location=f"fact:{label}",
+            context={"detail": f"Numeric fact '{label}' has no @decimals attribute."},
         )
 
 

@@ -1,6 +1,8 @@
 """Tests for the validation registry module."""
 
+import importlib
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -135,3 +137,17 @@ class TestRegistryJson:
         for entry in data:
             missing = required - set(entry.keys())
             assert not missing, f"Entry {entry.get('code', '?')} missing fields: {missing}"
+
+    def test_enabled_formats_are_implemented(self):
+        """A rule enabled for a format without an implementation would never run."""
+        importlib.import_module("xbridge.validation.rules")
+        _clear_registry()  # other tests clear it too: register every rule again
+        for name in [m for m in sys.modules if m.startswith("xbridge.validation.rules.")]:
+            importlib.reload(sys.modules[name])
+        missing = [
+            (rule.code, fmt)
+            for rule in load_registry()
+            for fmt in ("xml", "csv")
+            if getattr(rule, fmt) and get_rule_impl(rule.code, fmt) is None
+        ]
+        assert missing == []

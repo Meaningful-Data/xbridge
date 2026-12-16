@@ -320,12 +320,12 @@ def _rpkg() -> str:
     return json.dumps({"documentType": "https://xbrl.org/report-package/2023"})
 
 
-def _report() -> str:
+def _report(extends: str = _IF_TM_EXTENDS) -> str:
     return json.dumps(
         {
             "documentInfo": {
                 "documentType": "https://xbrl.org/2021/xbrl-csv",
-                "extends": [_IF_TM_EXTENDS],
+                "extends": [extends],
                 "namespaces": {
                     "eba_dim": "http://www.eba.europa.eu/xbrl/crr/dict/dim",
                     "eba_met": "http://www.eba.europa.eu/xbrl/crr/dict/met",
@@ -343,6 +343,7 @@ def _csv_zip(
     decimals_decimal: str = "2",
     *,
     omit: str = "",
+    extends: str = _IF_TM_EXTENDS,
 ) -> bytes:
     """Build a CSV ZIP with configurable decimals parameters.
 
@@ -368,7 +369,7 @@ def _csv_zip(
     return _make_zip(
         **{
             "META-INF/reportPackage.json": _rpkg(),
-            "reports/report.json": _report(),
+            "reports/report.json": _report(extends),
             "reports/parameters.csv": params,
             "reports/FilingIndicators.csv": fi,
             "reports/i_10.01.csv": table,
@@ -859,3 +860,66 @@ class TestIsInfiniteDecimals:
     @pytest.mark.parametrize("raw", [None, "", "0", "-3", "4", "#nil", "#empty", "none", "#NONE"])
     def test_not_infinite(self, raw) -> None:
         assert is_infinite_decimals(raw) is False
+
+
+# ===================================================================
+# EBA-DEC-001 — -6 threshold only for FP, ESG, Pillar3 and REM_DBM
+# ===================================================================
+
+_FWS = "http://www.eba.europa.eu/eu/fr/xbrl/crr/fws"
+_REM_DBM = f"{_FWS}/rem/4.2/mod/rem_dbm"
+_REM_HE_CI = f"{_FWS}/rem/4.2/mod/rem_he_ci"
+_PILLAR3_CODIS = f"{_FWS}/pillar3/4.1/mod/codis"
+_FP = f"{_FWS}/fp/4.2/mod/fp"
+_ESG = f"{_FWS}/esg/4.2/mod/esg"
+_IF_TM = f"{_FWS}/if/4.2/mod/if_tm"
+
+
+def _xbrl_for_module(entry_point: str, body: str) -> bytes:
+    """Minimal XBRL document whose schemaRef loads *entry_point*'s module."""
+    ns = _NS + ' xmlns:xlink="http://www.w3.org/1999/xlink"'
+    schema_ref = f'<link:schemaRef xlink:type="simple" xlink:href="{entry_point}.xsd"/>'
+    return (
+        f'<?xml version="1.0" encoding="utf-8"?><xbrli:xbrl {ns}>{schema_ref}{body}</xbrli:xbrl>'
+    ).encode()
+
+
+def _monetary_xml(entry_point: str, decimals: str) -> bytes:
+    return _xbrl_for_module(entry_point, _unit() + _context() + _fact(decimals=decimals))
+
+
+class TestEBADEC001ModuleThreshold:
+    """EBA Filing Rules 2.18: monetary >= -6 only for FP, ESG, Pillar3 and REM_DBM."""
+
+    def setup_method(self) -> None:
+        _ensure_registered()
+
+    @pytest.mark.parametrize("entry_point", [_REM_DBM, _PILLAR3_CODIS, _FP, _ESG])
+    def test_relaxed_module_accepts_minus_6_xml(self, entry_point: str) -> None:
+        assert _run(_monetary_xml(entry_point, "-6"), "EBA-DEC-001") == []
+
+    @pytest.mark.parametrize("entry_point", [_REM_DBM, _PILLAR3_CODIS, _FP, _ESG])
+    def test_relaxed_module_rejects_minus_7_xml(self, entry_point: str) -> None:
+        findings = _run(_monetary_xml(entry_point, "-7"), "EBA-DEC-001")
+        assert len(findings) == 1
+        assert "-6" in findings[0].message
+
+    @pytest.mark.parametrize("entry_point", [_REM_HE_CI, _IF_TM])
+    def test_other_modules_reject_minus_5_xml(self, entry_point: str) -> None:
+        """Other REM modules (here REM_HE) keep the default -4 threshold."""
+        findings = _run(_monetary_xml(entry_point, "-5"), "EBA-DEC-001")
+        assert len(findings) == 1
+        assert "-4" in findings[0].message
+
+    def test_other_rem_module_accepts_minus_4_xml(self) -> None:
+        assert _run(_monetary_xml(_REM_HE_CI, "-4"), "EBA-DEC-001") == []
+
+    def test_rem_dbm_accepts_minus_6_csv(self) -> None:
+        data = _csv_zip(decimals_monetary="-6", extends=f"{_REM_DBM}.json")
+        assert _run_csv(data, "EBA-DEC-001") == []
+
+    def test_other_rem_module_rejects_minus_6_csv(self) -> None:
+        data = _csv_zip(decimals_monetary="-6", extends=f"{_REM_HE_CI}.json")
+        findings = _run_csv(data, "EBA-DEC-001")
+        assert len(findings) == 1
+        assert "-4" in findings[0].message

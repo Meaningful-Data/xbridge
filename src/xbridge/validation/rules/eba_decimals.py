@@ -40,9 +40,10 @@ _TYPE_DECIMAL = "$decimalsDecimal"
 # Unit-measure prefix used as fallback when no Module is available.
 _ISO4217_PREFIX = "iso4217:"
 
-# Frameworks whose monetary-decimals threshold is -6 instead of -4.
-# Detected by inspecting the Module URL for these path segments.
-_RELAXED_FW_SEGMENTS = frozenset({"/fws/fp/", "/fws/esg/", "/fws/pillar3/", "/fws/rem/"})
+# Monetary threshold -6 instead of -4 (Filing Rules 2.18): FP, ESG and Pillar3
+# frameworks (by URL segment) and the REM_DBM module (by code).
+_RELAXED_FW_SEGMENTS = frozenset({"/fws/fp/", "/fws/esg/", "/fws/pillar3/"})
+_RELAXED_MODULE_CODES = frozenset({"rem_dbm"})
 
 _DEFAULT_MONETARY_THRESHOLD = -4
 _RELAXED_MONETARY_THRESHOLD = -6
@@ -130,7 +131,8 @@ def _lookup_metric_type(
 def _monetary_threshold(ctx: ValidationContext) -> int:
     """Return the minimum acceptable ``@decimals`` for monetary facts.
 
-    Returns ``-6`` for FP, ESG, Pillar 3, and REM modules; ``-4`` otherwise.
+    Returns ``-6`` for the FP, ESG and Pillar 3 frameworks and the REM_DBM
+    module; ``-4`` otherwise (including the other REM modules).
     """
     module = ctx.module
     if module is not None:
@@ -138,6 +140,8 @@ def _monetary_threshold(ctx: ValidationContext) -> int:
         for seg in _RELAXED_FW_SEGMENTS:
             if seg in url:
                 return _RELAXED_MONETARY_THRESHOLD
+        if getattr(module, "code", None) in _RELAXED_MODULE_CODES:
+            return _RELAXED_MONETARY_THRESHOLD
     return _DEFAULT_MONETARY_THRESHOLD
 
 

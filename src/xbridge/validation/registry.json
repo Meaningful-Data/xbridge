@@ -161,13 +161,13 @@
   },
   {
     "code": "XML-040",
-    "message": "The @decimals attribute MUST be used (not @precision): {detail}",
+    "message": "The accuracy of numeric facts MUST be expressed with @decimals (not @precision): {detail}",
     "severity": "ERROR",
     "xml": true,
     "csv": false,
     "eba": true,
     "post_conversion": false,
-    "eba_ref": "2.17"
+    "eba_ref": "2.17, 2.18"
   },
   {
     "code": "XML-041",
@@ -374,7 +374,7 @@
     "message": "All monetary facts without CCA dimension MUST use a single reporting currency: {detail}",
     "severity": "ERROR",
     "xml": true,
-    "csv": true,
+    "csv": false,
     "eba": true,
     "post_conversion": false,
     "eba_ref": "3.1"
@@ -384,14 +384,14 @@
     "message": "Facts with CCA dimension MUST be expressed in their currency of denomination: {detail}",
     "severity": "ERROR",
     "xml": true,
-    "csv": true,
+    "csv": false,
     "eba": true,
     "post_conversion": false,
     "eba_ref": "3.1"
   },
   {
     "code": "EBA-CUR-003",
-    "message": "For facts with CUS or CUA dimension, the unit currency MUST be consistent with the dimension value: {detail}",
+    "message": "Currency-of-denomination facts with a CUS or CUA dimension MUST use a currency consistent with the dimension value: {detail}",
     "severity": "ERROR",
     "xml": true,
     "csv": true,
@@ -438,6 +438,16 @@
     "eba": true,
     "post_conversion": false,
     "eba_ref": "2.5"
+  },
+  {
+    "code": "EBA-2.16",
+    "message": "XBRL-XML reports MUST NOT contain duplicate facts: {detail}",
+    "severity": "ERROR",
+    "xml": true,
+    "csv": false,
+    "eba": true,
+    "post_conversion": false,
+    "eba_ref": "2.16"
   },
   {
     "code": "EBA-2.16.1",
@@ -1057,7 +1067,7 @@
     "csv": true,
     "eba": true,
     "post_conversion": false,
-    "eba_ref": null
+    "eba_ref": "Examples › xBRL-CSV reports extra rules › 1)"
   },
   {
     "code": "CSV-047",

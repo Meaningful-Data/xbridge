@@ -122,7 +122,7 @@ Structural and compliance checks on xBRL-XML instances.
    :widths: 10, 10, 5, 8, 67
    :delim: |
 
-   XML-040|ERROR|Yes|2.17|The ``@decimals`` attribute MUST be used (not ``@precision``). *(precisionUsed)*
+   XML-040|ERROR|Yes|2.17, 2.18|The accuracy of numeric facts MUST be expressed with ``@decimals``: every numeric fact MUST have ``@decimals`` and MUST NOT use ``@precision``. *(precisionUsed, missingDecimalsAttribute)*
    XML-041|ERROR|No|--|The ``@decimals`` value MUST be a valid integer, "INF", or absent for non-numeric.
    XML-042|ERROR|Yes|2.19|``@xsi:nil`` MUST NOT be used on facts. *(nilUsed)*
    XML-043|ERROR|Yes|2.19|String-type facts MUST NOT be empty. *(emptyUsed)*
@@ -203,7 +203,7 @@ Structural and compliance checks on xBRL-XML instances.
 
    EBA-CUR-001|ERROR|Yes|3.1|All monetary facts without CCA dimension ``eba_CA:x1`` (or qAEA ``eba_qCA:qx2000``) MUST use a single "reporting currency". *(multipleReportingCurrencies)*
    EBA-CUR-002|ERROR|Yes|3.1|Facts with CCA ``eba_CA:x1`` (or qAEA ``eba_qCA:qx2000``) MUST be expressed in their currency of denomination. *(currencyOfDenomination)*
-   EBA-CUR-003|ERROR|Yes|3.1|For facts with CUS or CUA dimension, the unit currency MUST be consistent with the dimension value. *(inconsistentCurrencyUnitAndDimension)*
+   EBA-CUR-003|ERROR|Yes|3.1|For facts with CCA ``eba_CA:x1`` (or qAEA ``eba_qCA:qx2000``) and a CUS or CUA dimension, the unit currency MUST be consistent with the dimension value: the same ISO currency, or for ``eba_CU:x1`` the reporting currency, if it is unique. *(inconsistentCurrencyUnitAndDimension)*
    EBA-CUR-004|ERROR|Yes|3.1|All facts whose datapoint takes its unit from the ``baseCurrency`` parameter (``"unit": "$baseCurrency"`` in the taxonomy JSON) MUST use a single reporting currency; currency breakdowns belong to the datapoints reporting their unit explicitly (``"unit": "$unit"``). *(multipleBaseCurrencies)*
 
 1.13 Non-monetary Numeric Values
@@ -226,6 +226,7 @@ Structural and compliance checks on xBRL-XML instances.
    :delim: |
 
    EBA-2.5|WARNING|Yes|2.5|XML comments are ignored; data SHOULD only appear in contexts, units, and facts. *(xmlCommentPresent)*
+   EBA-2.16|ERROR|Yes|2.16|XBRL-XML reports MUST NOT contain duplicate facts: same concept, dimensions and unit (and ``xml:lang`` for string facts), whatever their value or ``@decimals``. *(duplicateFactXBRL-XML)*
    EBA-2.16.1|ERROR|Yes|2.16.1|No multi-unit fact sets; facts MUST NOT differ only by unit. *(factsDifferingOnlyByUnit)*
    EBA-2.24|ERROR|Yes|2.24|Monetary units MUST be basic ISO 4217 without scaling. *(nonBasicMonetaryUnit)*
    EBA-2.25|WARNING|Yes|2.25|Footnotes are ignored. ``link:footnoteLink`` SHOULD NOT be present. *(footnotePresent)*
@@ -341,7 +342,7 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
    CSV-043|ERROR|No|--|No|Each row MUST contain the same number of fields as the header.
    CSV-044|ERROR|Yes|--|No|Key columns MUST contain a value for each reported fact.
    CSV-045|ERROR|Yes|--|No|Special values (``#empty``, ``#none``, ``#nil``, any value starting with ``#``) MUST NOT be used in fact or key columns.
-   CSV-046|ERROR|Yes|--|No|The "Decimals Suffix" feature MUST NOT be used; decimals MUST come from ``parameters.csv``.
+   CSV-046|ERROR|Yes|Examples › xBRL-CSV reports extra rules › 1)|No|The "Decimals Suffix" feature MUST NOT be used in fact values (e.g. ``78920030d-4``); decimals MUST come from ``parameters.csv``.
    CSV-047|ERROR|No|--|No|Strings containing commas, linefeeds, or double quotes MUST be enclosed in double quotes, with internal double quotes escaped by doubling.
    CSV-049|ERROR|Yes|--|No|Data tables for non-reported templates (filing indicator = false) MUST NOT exist.
 
@@ -401,10 +402,7 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
    :widths: 12, 8, 5, 8, 8, 59
    :delim: |
 
-   EBA-CUR-001|ERROR|Yes|3.1|No|All monetary facts without CCA dimension MUST use a single "reporting currency". *(multipleReportingCurrencies)*
-   EBA-CUR-002|ERROR|Yes|3.1|No|Facts with CCA dimension MUST be expressed in their currency of denomination. *(currencyOfDenomination)*
-   EBA-CUR-003|ERROR|Yes|3.1|No|For facts with CUS or CUA dimension, the currency MUST be consistent with the dimension value. *(inconsistentCurrencyUnitAndDimension)*
-   EBA-CUR-004|ERROR|Yes|3.1|No|XML only. All facts whose datapoint takes its unit from the ``baseCurrency`` parameter MUST use a single reporting currency. *(multipleBaseCurrencies)*
+   EBA-CUR-003|ERROR|Yes|3.1|No|For facts with a ``unit`` column and a CUS or CUA key column, the unit currency MUST be consistent with the dimension value: the same ISO currency, or ``baseCurrency`` for ``eba_CU:x1``. *(inconsistentCurrencyUnitAndDimension)*
 
 2.11 Non-monetary Numeric Values
 ---------------------------------
@@ -577,11 +575,11 @@ Rule Coverage Summary
    :delim: |
 
    XML-only format rules|34|XML-001 -- XML-072
-   XML-only EBA rules|8|EBA-CUR-004, EBA-ENTITY-003, EBA-2.5, EBA-2.25, EBA-GUIDE-001, -003, -005, -006
+   XML-only EBA rules|11|EBA-CUR-001, -002, -004, EBA-ENTITY-003, EBA-2.5, EBA-2.16, EBA-2.25, EBA-GUIDE-001, -003, -005, -006
    CSV-only format rules|41|CSV-001 -- CSV-062
-   Shared EBA rules|18|EBA-ENTITY, EBA-DEC, EBA-CUR, EBA-UNIT, EBA-DATE, EBA-2.16.1, EBA-2.24, EBA-2.26, EBA-GUIDE-002/-004/-007
+   Shared EBA rules|16|EBA-ENTITY, EBA-DEC, EBA-CUR, EBA-UNIT, EBA-DATE, EBA-2.16.1, EBA-2.24, EBA-2.26, EBA-GUIDE-002/-004/-007
    Submission naming rules|13|EBA-NAME-001 -- EBA-NAME-071
-   **Total unique rules**|**101 + 13 naming**|
+   **Total unique rules**|**102 + 13 naming**|
 
 Effective rules per format:
 
@@ -590,6 +588,6 @@ Effective rules per format:
    :widths: 10, 10, 80
    :delim: |
 
-   XML|60|34 XML-only + 8 XML-only EBA + 18 shared EBA
-   CSV|59|41 CSV-only + 18 shared EBA
+   XML|61|34 XML-only + 11 XML-only EBA + 16 shared EBA
+   CSV|57|41 CSV-only + 16 shared EBA
    Naming|12|11 shared + 1 format-specific rule when ``eba=True``

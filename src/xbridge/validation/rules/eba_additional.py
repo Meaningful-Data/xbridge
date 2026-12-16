@@ -1,6 +1,7 @@
-"""EBA-2.5, EBA-2.16.1, EBA-2.24, EBA-2.25, EBA-2.26: Additional EBA checks.
+"""EBA-2.5, EBA-2.16, EBA-2.16.1, EBA-2.24, EBA-2.25, EBA-2.26: Additional EBA checks.
 
-EBA-2.5 (comments) and EBA-2.25 (footnote links) are XML-only.
+EBA-2.5 (comments), EBA-2.16 (duplicate facts) and EBA-2.25 (footnote
+links) are XML-only.
 EBA-2.16.1 (multi-unit fact sets), EBA-2.24 (basic ISO 4217) and EBA-2.26 (software) are
 shared rules with both XML and CSV implementations.
 
@@ -19,7 +20,7 @@ from lxml import etree
 
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
-from xbridge.validation.rules._helpers import build_variable_lookup, is_monetary
+from xbridge.validation.rules._helpers import build_variable_lookup, fact_label, is_monetary
 from xbridge.validation.rules.csv_data_tables import (
     _basename,
     _decode_utf8,
@@ -39,6 +40,10 @@ _XBRLI_NS = "http://www.xbrl.org/2003/instance"
 _UNIT_TAG = f"{{{_XBRLI_NS}}}unit"
 _MEASURE_TAG = f"{{{_XBRLI_NS}}}measure"
 _DIVIDE_TAG = f"{{{_XBRLI_NS}}}divide"
+_XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
+# Metric codes give their data type: "s" for strings (eba_met:si1). DPM 2.0 "q" codes
+# (eba_met:qAGZ) give none, so non-numeric "q" facts are treated as strings.
+_STRING_METRIC_PREFIXES = ("s", "q")
 
 # Pattern: valid basic ISO 4217 currency code (3 uppercase letters)
 _ISO4217_CODE_RE = re.compile(r"^[A-Z]{3}$")
@@ -67,6 +72,72 @@ def check_no_comments(ctx: ValidationContext) -> None:
                     f"Found {count} XML comment(s). "
                     f"Comments are ignored by processors; data should only "
                     f"appear in contexts, units, and facts."
+                )
+            },
+        )
+
+
+# ---------------------------------------------------------------------------
+# EBA-2.16  No duplicate facts
+# ---------------------------------------------------------------------------
+
+
+def _effective_lang(elem: etree._Element) -> Optional[str]:
+    """xml:lang of *elem* or of its nearest ancestor that declares it."""
+    node: Optional[etree._Element] = elem
+    while node is not None:
+        lang = node.get(_XML_LANG)
+        if lang is not None:
+            return lang
+        node = node.getparent()
+    return None
+
+
+@rule_impl("EBA-2.16", format="xml")
+def check_no_duplicate_facts(ctx: ValidationContext) -> None:
+    """Facts MUST NOT share concept, dimensions and unit (and xml:lang for strings).
+
+    Value and @decimals do not matter. Entity and period are not compared either
+    (EBA Filing Rules 2.16): XML-032 and XML-033 require them to be unique.
+    """
+    inst = ctx.xml_instance
+    if inst is None:
+        return
+    facts = inst.facts
+    contexts = inst.contexts
+    units = inst.units or {}
+    if not facts or contexts is None:
+        return
+
+    groups: Dict[Tuple[Any, ...], List[Any]] = defaultdict(list)
+    for fact in facts:
+        context = contexts.get(fact.context) if fact.context is not None else None
+        if fact.metric is None or context is None:
+            continue
+        qualifier: Tuple[str, Optional[str]]
+        if fact.unit is not None:
+            # Numeric: U-equal units (same measure, whatever the unit id).
+            qualifier = ("unit", units.get(fact.unit, fact.unit))
+        elif fact.metric.rsplit("}", 1)[-1].startswith(_STRING_METRIC_PREFIXES):
+            # Strings: a different xml:lang makes them distinct (translations).
+            qualifier = ("lang", _effective_lang(fact.fact_xml))
+        else:
+            # Other non-numeric facts: xml:lang does not matter.
+            qualifier = ("", None)
+        dimensions = frozenset(context.scenario.dimensions.items())
+        groups[(fact.metric, dimensions, qualifier)].append(fact)
+
+    for duplicates in groups.values():
+        if len(duplicates) < 2:
+            continue
+        label = fact_label(duplicates[0].fact_xml)
+        context_ids = sorted({str(fact.context) for fact in duplicates})
+        ctx.add_finding(
+            location=f"fact:{label}:context:{','.join(context_ids)}",
+            context={
+                "detail": (
+                    f"Fact '{label}' is reported {len(duplicates)} times for the same "
+                    f"data point (context(s) {', '.join(context_ids)})."
                 )
             },
         )
