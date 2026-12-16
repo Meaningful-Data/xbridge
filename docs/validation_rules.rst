@@ -99,7 +99,7 @@ Structural and compliance checks on xBRL-XML instances.
    XML-025|ERROR|Yes|1.6|No duplicate filing indicators for the same reporting unit. *(duplicateFilingIndicator)*
    XML-026|ERROR|Yes|1.6|The context referenced by filing indicators MUST NOT contain ``xbrli:segment`` or ``xbrli:scenario``. *(invalidContextForFilingIndicator)*
    XML-027|ERROR|Yes|1.6|A filing indicator (positive or negative) MUST be present for each template of the module. *(missingFilingIndicators)*
-   EBA-1.7.1|ERROR|Yes|1.7.1|Facts MUST belong to at least one template with a positive filing indicator. A fact also in a positively indicated template is allowed; facts matching no template are not checked. *(reportedFactAssociatedWithNoPositiveFilingIndicator)*
+   EBA-1.7.1|ERROR|Yes|1.7.1|Facts MUST belong to at least one template with a positive filing indicator. A fact also in a positively indicated template is allowed; facts matching no template are reported as well, since they are not in any reported template. *(reportedFactAssociatedWithNoPositiveFilingIndicator)*
 
 1.5 Context Structure
 ---------------------

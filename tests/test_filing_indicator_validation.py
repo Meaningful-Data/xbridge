@@ -725,3 +725,39 @@ class TestMultipleFilingIndicatorBlocks:
                 FilingIndicatorValueError, match="Filing indicator inconsistency detected"
             ):
                 convert_instance(xml_path, temp_path, validate_filing_indicators=True)
+
+
+class TestOrphanCountPerTemplate:
+    """The offending value counts each orphaned fact once per template."""
+
+    def test_template_with_several_tables_sums_distinct_facts(self):
+        from types import SimpleNamespace
+
+        import pandas as pd
+
+        from xbridge.converter import Converter
+
+        # Facts 0-3 are orphaned; fact 3 is in both tables of F_01.00; fact 4 is reported.
+        tables = {
+            "F_01.00_a": ("F_01.00", {0, 1, 3}),
+            "F_01.00_b": ("F_01.00", {2, 3}),
+            "F_02.00": ("F_02.00", {4}),
+        }
+        module = SimpleNamespace(
+            tables=[SimpleNamespace(code=k, filing_indicator_code=v[0]) for k, v in tables.items()]
+        )
+        converter = Converter.__new__(Converter)
+        converter.instance = SimpleNamespace(
+            instance_df=pd.DataFrame({"x": range(5)}), unrecognized_fact_elements=[]
+        )
+        converter.module = module
+        converter.reconciliation = None
+        converter._reported_tables = ["F_02.00"]
+        converter._matching_fact_indices = lambda table: set(tables[table.code][1])
+
+        with pytest.raises(FilingIndicatorValueError) as exc_info:
+            converter._validate_filing_indicators(strict_validation=True)
+
+        assert exc_info.value.offending_value == {"F_01.00": 4}
+        assert "F_01.00: 4 fact(s)" in str(exc_info.value)
+        assert converter.reconciliation.excluded_non_reported == 4

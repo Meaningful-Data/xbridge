@@ -239,21 +239,33 @@ def check_facts_in_reported_templates(ctx: ValidationContext) -> None:
     converter._reported_tables = [
         fi.table for fi in instance.filing_indicators if fi.value and fi.table
     ]
+    orphaned: Dict[str, int] = {}
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             converter._validate_filing_indicators(strict_validation=True)
     except FilingIndicatorValueError as exc:
-        orphaned: Dict[str, int] = exc.offending_value or {}
-        for code, count in orphaned.items():
-            ctx.add_finding(
-                location=str(ctx.file_path),
-                context={
-                    "detail": (
-                        f"{count} fact(s) of template {code!r} are not in any "
-                        "template with a positive filing indicator"
-                    )
-                },
-            )
+        orphaned = exc.offending_value or {}
     except FactReconciliationError:
-        pass  # Facts matching no template are out of scope for this rule.
+        pass  # The census is read from converter.reconciliation below.
+
+    for code, count in orphaned.items():
+        ctx.add_finding(
+            location=str(ctx.file_path),
+            context={
+                "detail": (
+                    f"{count} fact(s) of template {code!r} are not in any "
+                    "template with a positive filing indicator"
+                )
+            },
+        )
+    reconciliation = converter.reconciliation
+    if reconciliation is not None and reconciliation.unmatched > 0:
+        ctx.add_finding(
+            location=str(ctx.file_path),
+            context={
+                "detail": (
+                    f"{reconciliation.unmatched} fact(s) are not in any template of the module"
+                )
+            },
+        )

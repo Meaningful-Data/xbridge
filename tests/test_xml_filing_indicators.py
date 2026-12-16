@@ -822,13 +822,26 @@ class TestEBA171FactsInReportedTemplates:
         assert findings
         assert all("1 fact(s) of template" in f.message for f in findings)
 
-    def test_fact_matching_no_template_is_ignored(self, tmp_path: Path) -> None:
-        """A fact outside every template does not stop validation or add a finding."""
-        facts = [_SHARED_FACT, _UNMATCHED_FACT]
+    def test_fact_matching_no_template_is_reported(self, tmp_path: Path) -> None:
+        """A fact outside every template is reported once, without raising."""
         positive = [("R_01.00", True), ("R_01.01", True)]
-        assert _eba171(positive, tmp_path, facts=facts) == set()
+        findings = _eba171_findings(positive, tmp_path, facts=[_SHARED_FACT, _UNMATCHED_FACT])
+        assert len(findings) == 1
+        assert "1 fact(s) are not in any template of the module" in findings[0].message
+
+    def test_fact_matching_no_template_and_negative_templates(self, tmp_path: Path) -> None:
         negative = [("R_01.00", False), ("R_01.01", False)]
+        facts = [_SHARED_FACT, _UNMATCHED_FACT]
+        findings = _eba171_findings(negative, tmp_path, facts=facts)
+        assert len(findings) == 3
         assert _eba171(negative, tmp_path, facts=facts) == {"R_01.00", "R_01.01"}
+        outside = [f for f in findings if "not in any template of the module" in f.message]
+        assert len(outside) == 1
+        assert "1 fact(s) are not in any template of the module" in outside[0].message
+
+    def test_no_filing_indicators_does_not_raise(self, tmp_path: Path) -> None:
+        """Without filing indicators the rule is skipped (XML-020/021 report it)."""
+        assert _eba171_findings([], tmp_path) == []
 
     def test_template_without_indicator_is_not_reported(self, tmp_path: Path) -> None:
         assert _eba171([("R_01.00", False)], tmp_path) == {"R_01.00", "R_01.01"}
