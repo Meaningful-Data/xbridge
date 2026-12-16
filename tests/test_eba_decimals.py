@@ -870,6 +870,8 @@ _FWS = "http://www.eba.europa.eu/eu/fr/xbrl/crr/fws"
 _REM_DBM = f"{_FWS}/rem/4.2/mod/rem_dbm"
 _REM_HE_CI = f"{_FWS}/rem/4.2/mod/rem_he_ci"
 _PILLAR3_CODIS = f"{_FWS}/pillar3/4.1/mod/codis"
+_FP = f"{_FWS}/fp/4.2/mod/fp"
+_ESG = f"{_FWS}/esg/4.2/mod/esg"
 _IF_TM = f"{_FWS}/if/4.2/mod/if_tm"
 
 
@@ -892,11 +894,11 @@ class TestEBADEC001ModuleThreshold:
     def setup_method(self) -> None:
         _ensure_registered()
 
-    @pytest.mark.parametrize("entry_point", [_REM_DBM, _PILLAR3_CODIS])
+    @pytest.mark.parametrize("entry_point", [_REM_DBM, _PILLAR3_CODIS, _FP, _ESG])
     def test_relaxed_module_accepts_minus_6_xml(self, entry_point: str) -> None:
         assert _run(_monetary_xml(entry_point, "-6"), "EBA-DEC-001") == []
 
-    @pytest.mark.parametrize("entry_point", [_REM_DBM, _PILLAR3_CODIS])
+    @pytest.mark.parametrize("entry_point", [_REM_DBM, _PILLAR3_CODIS, _FP, _ESG])
     def test_relaxed_module_rejects_minus_7_xml(self, entry_point: str) -> None:
         findings = _run(_monetary_xml(entry_point, "-7"), "EBA-DEC-001")
         assert len(findings) == 1

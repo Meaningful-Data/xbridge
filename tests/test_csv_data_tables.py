@@ -608,7 +608,7 @@ class TestCSV046NoDecimalsSuffix:
         assert "row 2" in findings[0].message
 
     @pytest.mark.parametrize(
-        "value", ["100", "-1.5e3", "abcd-4", "d4", "1d", "1dinf", "1d+2", "1d02", "1d-0"]
+        "value", ["100", "-1.5e3", "abcd-4", "x1d2", "d4", "1d", "1dinf", "1d+2", "1d02", "1d-0"]
     )
     def test_fact_value_without_suffix(self, value):
         table = f"datapoint,factValue\ndp410222,{value}\n"

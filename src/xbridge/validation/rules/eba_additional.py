@@ -41,8 +41,9 @@ _UNIT_TAG = f"{{{_XBRLI_NS}}}unit"
 _MEASURE_TAG = f"{{{_XBRLI_NS}}}measure"
 _DIVIDE_TAG = f"{{{_XBRLI_NS}}}divide"
 _XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
-# EBA metric codes start with their data type: "s" for strings (e.g. eba_met:si1).
-_STRING_METRIC_PREFIX = "s"
+# Metric codes give their data type: "s" for strings (eba_met:si1). DPM 2.0 "q" codes
+# (eba_met:qAGZ) give none, so non-numeric "q" facts are treated as strings.
+_STRING_METRIC_PREFIXES = ("s", "q")
 
 # Pattern: valid basic ISO 4217 currency code (3 uppercase letters)
 _ISO4217_CODE_RE = re.compile(r"^[A-Z]{3}$")
@@ -117,7 +118,7 @@ def check_no_duplicate_facts(ctx: ValidationContext) -> None:
         if fact.unit is not None:
             # Numeric: U-equal units (same measure, whatever the unit id).
             qualifier = ("unit", units.get(fact.unit, fact.unit))
-        elif fact.metric.rsplit("}", 1)[-1].startswith(_STRING_METRIC_PREFIX):
+        elif fact.metric.rsplit("}", 1)[-1].startswith(_STRING_METRIC_PREFIXES):
             # Strings: a different xml:lang makes them distinct (translations).
             qualifier = ("lang", _effective_lang(fact.fact_xml))
         else:

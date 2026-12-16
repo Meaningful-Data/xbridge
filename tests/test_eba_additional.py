@@ -210,11 +210,13 @@ class TestEBA216DuplicateFacts:
         body = _context() + _fact_no_unit(value="a") + _fact_no_unit(value="b")
         assert len(_run(_xbrl(body), "EBA-2.16")) == 1
 
-    def test_strings_with_different_lang_not_duplicates(self) -> None:
+    @pytest.mark.parametrize("metric", ["si1", "qAGZ"])
+    def test_strings_with_different_lang_not_duplicates(self, metric: str) -> None:
+        """DPM 2.0 "q" metrics have no type in their code: treated as strings."""
         body = (
             _context()
-            + '<eba_met:si1 contextRef="c1" xml:lang="en">text</eba_met:si1>'
-            + '<eba_met:si1 contextRef="c1" xml:lang="es">texto</eba_met:si1>'
+            + f'<eba_met:{metric} contextRef="c1" xml:lang="en">text</eba_met:{metric}>'
+            + f'<eba_met:{metric} contextRef="c1" xml:lang="es">texto</eba_met:{metric}>'
         )
         assert _run(_xbrl(body), "EBA-2.16") == []
 

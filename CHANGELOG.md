@@ -11,7 +11,7 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 ### Added
 - **EBA-2.26** warns when an XML or CSV report omits the generating software ID, version or creation date. The converter now writes these fields to `reports/report.json` (#141).
 - **CSV-027: `parameters.csv` MUST only contain parameters defined by the module**: EBA Filing Rules v5.9 (Examples › xBRL-CSV reports › b. parameters.csv) only allow parameters defined in the taxonomy metadata. The new rule reports an ERROR naming every parameter of `parameters.csv` that the module does not declare (#137).
-- **EBA-2.16: XBRL-XML reports MUST NOT contain duplicate facts**: EBA Filing Rules 2.16 (duplicateFactXBRL-XML). The new rule reports an ERROR for facts with the same concept, dimensions and unit (and `xml:lang` for string facts), whatever their value or `@decimals`. Until now only xBRL-CSV was checked (CSV-052) (#140).
+- **EBA-2.16: XBRL-XML reports MUST NOT contain duplicate facts**: EBA Filing Rules 2.16 (duplicateFactXBRL-XML). The new rule reports an ERROR for facts with the same concept, dimensions and unit (and `xml:lang` for string facts and DPM 2.0 `q` metrics, whose type is unknown), whatever their value or `@decimals`. Until now only xBRL-CSV was checked (CSV-052) (#140).
 - **EBA-ENTITY-003** (XML, WARNING): the legacy LEI scheme `http://standard.iso.org/iso/17442` (missing "s"), still accepted by the EBA, is reported with the correct form `http://standards.iso.org/iso/17442` (Filing Rules 3.6, incorrectLeiScheme) (#138).
 
 ### Changed
