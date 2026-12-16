@@ -93,7 +93,7 @@ def _ensure_registered() -> None:
 
 
 # ---------------------------------------------------------------------------
-# XML-040: @precision must not be used
+# XML-040: accuracy expressed with @decimals (no @precision, no missing @decimals)
 # ---------------------------------------------------------------------------
 
 
@@ -132,6 +132,7 @@ class TestXML040NoPrecision:
             results = run_validation(f.name, eba=True)
         findings = [r for r in results if r.rule_id == "XML-040"]
         assert len(findings) == 1
+        assert "precision" in findings[0].message
 
     def test_multiple_facts_with_precision(self) -> None:
         body = (
@@ -146,6 +147,53 @@ class TestXML040NoPrecision:
             results = run_validation(f.name, eba=True)
         findings = [r for r in results if r.rule_id == "XML-040"]
         assert len(findings) == 2
+
+    def test_numeric_fact_without_decimals_detected(self) -> None:
+        """EBA 2.18 (a) missingDecimalsAttribute: numeric facts need @decimals."""
+        body = _context() + _unit() + _numeric_fact("100", decimals=None)
+        with NamedTemporaryFile(suffix=".xbrl", delete=False) as f:
+            f.write(_xbrl(body))
+            f.flush()
+            results = run_validation(f.name, eba=True)
+        findings = [r for r in results if r.rule_id == "XML-040"]
+        assert len(findings) == 1
+        assert findings[0].severity == Severity.ERROR
+        assert "no @decimals" in findings[0].message
+
+    def test_missing_decimals_reported_per_fact(self) -> None:
+        body = (
+            _context()
+            + _unit()
+            + _numeric_fact("100", decimals=None, name="eg:a")
+            + _numeric_fact("200", decimals="2", name="eg:b")
+            + _numeric_fact("300", decimals=None, name="eg:c")
+        )
+        with NamedTemporaryFile(suffix=".xbrl", delete=False) as f:
+            f.write(_xbrl(body))
+            f.flush()
+            results = run_validation(f.name, eba=True)
+        findings = [r for r in results if r.rule_id == "XML-040"]
+        assert len(findings) == 2
+        assert all("no @decimals" in r.message for r in findings)
+
+    def test_nil_numeric_fact_without_decimals_not_flagged(self) -> None:
+        """A nil fact has no value to qualify; XML-042 reports the nil itself."""
+        body = _context() + _unit() + _numeric_fact("", decimals=None, xsi_nil="true")
+        with NamedTemporaryFile(suffix=".xbrl", delete=False) as f:
+            f.write(_xbrl(body))
+            f.flush()
+            results = run_validation(f.name, eba=True)
+        findings = [r for r in results if r.rule_id == "XML-040"]
+        assert findings == []
+
+    def test_missing_decimals_not_reported_without_eba(self) -> None:
+        body = _context() + _unit() + _numeric_fact("100", decimals=None)
+        with NamedTemporaryFile(suffix=".xbrl", delete=False) as f:
+            f.write(_xbrl(body))
+            f.flush()
+            results = run_validation(f.name, eba=False)
+        findings = [r for r in results if r.rule_id == "XML-040"]
+        assert findings == []
 
     def test_non_numeric_fact_no_findings(self) -> None:
         """String fact without precision is fine."""

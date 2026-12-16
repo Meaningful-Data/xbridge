@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 from zipfile import BadZipFile, ZipFile
 
@@ -15,6 +16,12 @@ from xbridge.validation.rules.csv_package import _REPORT_METADATA, _get_namelist
 _EXCLUDED_CSV = {"parameters.csv", "FilingIndicators.csv"}
 
 _DATA_TABLES_SENTINEL = "_data_tables_checked"
+
+# A number followed by a decimals suffix, e.g. "78920030d-4" or "12.5dINF".
+# Suffix as in xBRL-CSV 1.0, 4.2.7: whitespace may surround the "d"; no "+" or leading zeros.
+_DECIMALS_SUFFIX_RE = re.compile(
+    r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[\r\n\t ]*d[\r\n\t ]*(0|-?[1-9][0-9]*|INF)$"
+)
 
 
 # ── Shared helpers ───────────────────────────────────────────────────
@@ -345,7 +352,7 @@ def check_no_special_values(ctx: ValidationContext) -> None:
 
 @rule_impl("CSV-046")
 def check_no_decimals_suffix(ctx: ValidationContext) -> None:
-    """The Decimals Suffix feature MUST NOT be used."""
+    """Fact values MUST NOT use the Decimals Suffix feature (e.g. "78920030d-4")."""
     for entry, raw in _iter_data_tables(ctx):
         text = _decode_utf8(raw)
         if text is None:
@@ -356,14 +363,24 @@ def check_no_decimals_suffix(ctx: ValidationContext) -> None:
             continue
 
         name = _basename(entry)
-        for col in header:
-            if col.endswith(".decimals"):
-                ctx.add_finding(
-                    location=entry,
-                    context={
-                        "detail": f"{name} uses decimals suffix column {col!r}",
-                    },
-                )
+        table = _find_table_for_file(ctx, name)
+        if table is None:
+            continue
+        fact_cols = _fact_columns(table)
+        fact_indices = [i for i, h in enumerate(header) if h in fact_cols]
+        if not fact_indices:
+            continue
+        reader = csv.reader(text.splitlines()[1:])
+        for row_num, row in enumerate(reader, start=2):
+            for idx in fact_indices:
+                if idx < len(row) and _DECIMALS_SUFFIX_RE.match(row[idx].strip()):
+                    ctx.add_finding(
+                        location=entry,
+                        context={
+                            "detail": f"{name} row {row_num}, column {header[idx]!r}: "
+                            f"value {row[idx]!r} uses the decimals suffix",
+                        },
+                    )
 
 
 # ── CSV-047 ──────────────────────────────────────────────────────────

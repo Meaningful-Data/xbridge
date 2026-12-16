@@ -584,38 +584,53 @@ class TestCSV046NoDecimalsSuffix:
         results = _write_and_validate(_csv_zip())
         assert _findings_for(results, "CSV-046") == []
 
-    def test_factvalue_decimals_suffix(self):
-        bad_csv = "datapoint,factValue,factValue.decimals\ndp1,100,2\n"
-        data = _csv_zip(table_data={"reports/i_10.01.csv": bad_csv})
-        results = _write_and_validate(data)
-        findings = _findings_for(results, "CSV-046")
-        assert len(findings) == 1
-        assert findings[0].severity == Severity.ERROR
-        assert "factValue.decimals" in findings[0].message
-
-    def test_custom_decimals_suffix(self):
-        bad_csv = "datapoint,myCol,myCol.decimals\ndp1,100,2\n"
-        data = _csv_zip(table_data={"reports/i_10.01.csv": bad_csv})
-        results = _write_and_validate(data)
-        findings = _findings_for(results, "CSV-046")
-        assert len(findings) == 1
-
-    def test_multiple_decimals_suffixes(self):
-        bad_csv = "datapoint,a.decimals,b.decimals\ndp1,1,2\n"
-        data = _csv_zip(table_data={"reports/i_10.01.csv": bad_csv})
-        results = _write_and_validate(data)
-        findings = _findings_for(results, "CSV-046")
-        assert len(findings) == 2
+    def test_decimals_header_column_not_flagged(self):
+        """Only the suffix in fact values is prohibited, not a column name."""
+        table = "datapoint,factValue,factValue.decimals\ndp410222,100,2\n"
+        data = _csv_zip(table_data={"reports/i_10.01.csv": table})
+        assert _findings_for(_write_and_validate(data), "CSV-046") == []
 
     def test_no_data_tables_no_findings(self):
         results = _write_and_validate(_csv_zip_no_tables())
         assert _findings_for(results, "CSV-046") == []
 
-    def test_eba_only(self):
-        bad_csv = "datapoint,factValue,factValue.decimals\ndp1,100,2\n"
-        data = _csv_zip(table_data={"reports/i_10.01.csv": bad_csv})
-        results = _write_and_validate(data, eba=False)
-        assert _findings_for(results, "CSV-046") == []
+    @pytest.mark.parametrize(
+        "value", ["78920030d-4", "12.5dINF", "-3d0", "1.5e3d2", "37000 d -3", "5\td\tINF", "7d-3 "]
+    )
+    def test_fact_value_with_suffix(self, value):
+        """xBRL-CSV reports extra rules 1): no decimals suffix in fact values."""
+        table = f"datapoint,factValue\ndp410222,{value}\n"
+        data = _csv_zip(table_data={"reports/i_10.01.csv": table})
+        findings = _findings_for(_write_and_validate(data), "CSV-046")
+        assert len(findings) == 1
+        assert findings[0].severity == Severity.ERROR
+        assert f"{value!r}" in findings[0].message
+        assert "row 2" in findings[0].message
+
+    @pytest.mark.parametrize(
+        "value", ["100", "-1.5e3", "abcd-4", "x1d2", "d4", "1d", "1dinf", "1d+2", "1d02", "1d-0"]
+    )
+    def test_fact_value_without_suffix(self, value):
+        table = f"datapoint,factValue\ndp410222,{value}\n"
+        data = _csv_zip(table_data={"reports/i_10.01.csv": table})
+        assert _findings_for(_write_and_validate(data), "CSV-046") == []
+
+    def test_one_finding_per_suffixed_value(self):
+        table = "datapoint,factValue\ndp410222,1d2\ndp410223,5\ndp410224,7d-3\n"
+        data = _csv_zip(table_data={"reports/i_10.01.csv": table})
+        findings = _findings_for(_write_and_validate(data), "CSV-046")
+        assert sorted(f.message.split("row ")[1][0] for f in findings) == ["2", "4"]
+
+    def test_suffix_in_key_column_not_flagged(self):
+        """Only fact columns carry numeric values; key columns are not checked."""
+        table = "datapoint,CIT,EGS,qCIG,factValue\ndp465069,1d2,e1,q1,200\n"
+        data = _csv_zip(table_data={"reports/i_10.02.csv": table})
+        assert _findings_for(_write_and_validate(data), "CSV-046") == []
+
+    def test_fact_value_suffix_eba_only(self):
+        table = "datapoint,factValue\ndp410222,78920030d-4\n"
+        data = _csv_zip(table_data={"reports/i_10.01.csv": table})
+        assert _findings_for(_write_and_validate(data, eba=False), "CSV-046") == []
 
 
 # ── CSV-047: Proper CSV quoting ──────────────────────────────────────
