@@ -118,13 +118,17 @@ def _fact_columns(table: Any) -> Set[str]:
 
 
 def _parse_fi_map(ctx: ValidationContext) -> Optional[Dict[str, str]]:
-    """Parse FilingIndicators.csv into {templateID: reported} dict."""
+    """Parse FilingIndicators.csv into {templateID: reported} dict.
+
+    The xsd:boolean values ``1`` and ``0`` are normalised to ``true`` and ``false``.
+    """
     from xbridge.validation.rules.csv_filing_indicators import _parse_fi_rows
 
     rows = _parse_fi_rows(ctx)
     if rows is None:
         return None
-    return dict(rows)
+    booleans = {"1": "true", "0": "false"}
+    return {tid: booleans.get(reported, reported) for tid, reported in rows}
 
 
 # ── CSV-040 ──────────────────────────────────────────────────────────

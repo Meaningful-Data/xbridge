@@ -94,10 +94,12 @@ Structural and compliance checks on xBRL-XML instances.
    :delim: |
 
    XML-020|ERROR|Yes|1.6|At least one ``find:fIndicators`` element MUST be present.
-   XML-021|ERROR|Yes|1.6|At least one filing indicator (positive or negative) MUST exist. *(missingFilingIndicators)*
+   XML-021|ERROR|Yes|1.6|At least one filing indicator (positive or negative) MUST exist.
    XML-024|ERROR|Yes|1.6|Filing indicator values MUST match the label resources in the taxonomy. *(invalidFilingIndicatorValue)*
    XML-025|ERROR|Yes|1.6|No duplicate filing indicators for the same reporting unit. *(duplicateFilingIndicator)*
    XML-026|ERROR|Yes|1.6|The context referenced by filing indicators MUST NOT contain ``xbrli:segment`` or ``xbrli:scenario``. *(invalidContextForFilingIndicator)*
+   XML-027|ERROR|Yes|1.6|A filing indicator (positive or negative) MUST be present for each template of the module. *(missingFilingIndicators)*
+   EBA-1.7.1|ERROR|Yes|1.7.1|Facts MUST belong to at least one template with a positive filing indicator. A fact also in a positively indicated template is allowed; facts matching no template are reported as well, since they are not in any reported template. *(reportedFactAssociatedWithNoPositiveFilingIndicator)*
 
 1.5 Context Structure
 ---------------------
@@ -344,7 +346,7 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
    CSV-045|ERROR|Yes|--|No|Special values (``#empty``, ``#none``, ``#nil``, any value starting with ``#``) MUST NOT be used in fact or key columns.
    CSV-046|ERROR|Yes|Examples › xBRL-CSV reports extra rules › 1)|No|The "Decimals Suffix" feature MUST NOT be used in fact values (e.g. ``78920030d-4``); decimals MUST come from ``parameters.csv``.
    CSV-047|ERROR|No|--|No|Strings containing commas, linefeeds, or double quotes MUST be enclosed in double quotes, with internal double quotes escaped by doubling.
-   CSV-049|ERROR|Yes|--|No|Data tables for non-reported templates (filing indicator = false) MUST NOT exist.
+   CSV-049|ERROR|Yes|Examples › xBRL-CSV reports extra rules › 6|No|Data tables for non-reported templates (filing indicator ``false`` or ``0``) MUST NOT exist.
 
 2.6 Fact-level Validation
 --------------------------
@@ -574,12 +576,12 @@ Rule Coverage Summary
    :widths: 30, 10, 60
    :delim: |
 
-   XML-only format rules|34|XML-001 -- XML-072
-   XML-only EBA rules|11|EBA-CUR-001, -002, -004, EBA-ENTITY-003, EBA-2.5, EBA-2.16, EBA-2.25, EBA-GUIDE-001, -003, -005, -006
+   XML-only format rules|35|XML-001 -- XML-072
+   XML-only EBA rules|12|EBA-CUR-001, -002, -004, EBA-ENTITY-003, EBA-1.7.1, EBA-2.5, EBA-2.16, EBA-2.25, EBA-GUIDE-001, -003, -005, -006
    CSV-only format rules|41|CSV-001 -- CSV-062
    Shared EBA rules|16|EBA-ENTITY, EBA-DEC, EBA-CUR, EBA-UNIT, EBA-DATE, EBA-2.16.1, EBA-2.24, EBA-2.26, EBA-GUIDE-002/-004/-007
    Submission naming rules|13|EBA-NAME-001 -- EBA-NAME-071
-   **Total unique rules**|**102 + 13 naming**|
+   **Total unique rules**|**104 + 13 naming**|
 
 Effective rules per format:
 
@@ -588,6 +590,6 @@ Effective rules per format:
    :widths: 10, 10, 80
    :delim: |
 
-   XML|61|34 XML-only + 11 XML-only EBA + 16 shared EBA
+   XML|63|35 XML-only + 12 XML-only EBA + 16 shared EBA
    CSV|57|41 CSV-only + 16 shared EBA
    Naming|12|11 shared + 1 format-specific rule when ``eba=True``

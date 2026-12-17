@@ -758,7 +758,7 @@ class Converter:
 
         # Step 2: Find facts that belong ONLY to non-reported tables
         orphaned_mask = pd.Series(False, index=instance_df.index)
-        orphaned_per_table = {}
+        orphaned_per_code: dict[Optional[str], set[int]] = {}
 
         for table in self.module.tables:
             if table.filing_indicator_code not in self._reported_tables:
@@ -770,10 +770,12 @@ class Converter:
                     ]
                     if orphaned_in_this_table:
                         orphaned_mask.loc[orphaned_in_this_table] = True
-                        orphaned_per_table[table.filing_indicator_code] = len(
+                        # A template may have several tables: count each fact once
+                        orphaned_per_code.setdefault(table.filing_indicator_code, set()).update(
                             orphaned_in_this_table
                         )
 
+        orphaned_per_table = {code: len(idx) for code, idx in orphaned_per_code.items()}
         total_orphaned = int(orphaned_mask.sum())
 
         # Build the fact census from the masks already computed above. converted

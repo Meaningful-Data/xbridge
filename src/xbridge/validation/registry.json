@@ -100,6 +100,16 @@
     "eba_ref": "1.6"
   },
   {
+    "code": "XML-027",
+    "message": "A filing indicator MUST be present for each template in the module: {detail}",
+    "severity": "ERROR",
+    "xml": true,
+    "csv": false,
+    "eba": true,
+    "post_conversion": false,
+    "eba_ref": "1.6"
+  },
+  {
     "code": "XML-030",
     "message": "Period date elements MUST be xs:date (no dateTime, no timezone): {detail}",
     "severity": "ERROR",
@@ -428,6 +438,16 @@
     "eba": true,
     "post_conversion": false,
     "eba_ref": "3.2"
+  },
+  {
+    "code": "EBA-1.7.1",
+    "message": "Facts MUST belong to at least one template with a positive filing indicator: {detail}",
+    "severity": "ERROR",
+    "xml": true,
+    "csv": false,
+    "eba": true,
+    "post_conversion": false,
+    "eba_ref": "1.7.1"
   },
   {
     "code": "EBA-2.5",
@@ -1087,7 +1107,7 @@
     "csv": true,
     "eba": true,
     "post_conversion": false,
-    "eba_ref": null
+    "eba_ref": "Examples › xBRL-CSV reports extra rules › 6"
   },
   {
     "code": "CSV-050",

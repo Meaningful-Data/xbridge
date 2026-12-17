@@ -1,12 +1,15 @@
-"""XML-020..XML-026: Filing indicator checks."""
+"""XML-020..XML-027 and EBA-1.7.1: Filing indicator checks."""
 
 from __future__ import annotations
 
+import warnings
 from collections import Counter
 from typing import Dict, List, Optional
 
 from lxml import etree
 
+from xbridge.converter import Converter
+from xbridge.exceptions import FactReconciliationError, FilingIndicatorValueError
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
 
@@ -193,3 +196,76 @@ def check_filing_indicator_context(ctx: ValidationContext) -> None:
                 },
             )
             reported_ctx_ids.add(ctx_ref)
+
+
+@rule_impl("XML-027")
+def check_filing_indicator_per_template(ctx: ValidationContext) -> None:
+    """Check that every template of the module has a filing indicator."""
+    if ctx.module is None:
+        return
+
+    root = _get_root(ctx)
+    if root is None:
+        return
+
+    indicators = _collect_filing_indicators(_collect_f_indicators_blocks(root))
+    if len(indicators) == 0:
+        return  # XML-020/XML-021 handle missing indicators
+
+    present = {ind.text.strip() for ind in indicators if ind.text}
+    expected = {table.filing_indicator_code for table in ctx.module.tables}
+    for code in sorted(c for c in expected - present if c):
+        ctx.add_finding(
+            location=str(ctx.file_path),
+            context={"detail": f"filing indicator {code!r} is missing"},
+        )
+
+
+@rule_impl("EBA-1.7.1")
+def check_facts_in_reported_templates(ctx: ValidationContext) -> None:
+    """Check that every fact belongs to a template with a positive filing indicator."""
+    instance = ctx.xml_instance
+    if instance is None or ctx.module is None or instance.filing_indicators is None:
+        return
+
+    # Reuse the converter's fact-to-template matching on the already parsed instance.
+    # __new__ skips re-parsing the file. This works because _validate_filing_indicators
+    # only uses instance, module, _reported_tables and reconciliation: if it starts
+    # using other attributes, set them here too.
+    converter = Converter.__new__(Converter)
+    converter.instance = instance
+    converter.module = ctx.module
+    converter.reconciliation = None
+    converter._reported_tables = [
+        fi.table for fi in instance.filing_indicators if fi.value and fi.table
+    ]
+    orphaned: Dict[str, int] = {}
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            converter._validate_filing_indicators(strict_validation=True)
+    except FilingIndicatorValueError as exc:
+        orphaned = exc.offending_value or {}
+    except FactReconciliationError:
+        pass  # The census is read from converter.reconciliation below.
+
+    for code, count in orphaned.items():
+        ctx.add_finding(
+            location=str(ctx.file_path),
+            context={
+                "detail": (
+                    f"{count} fact(s) of template {code!r} are not in any "
+                    "template with a positive filing indicator"
+                )
+            },
+        )
+    reconciliation = converter.reconciliation
+    if reconciliation is not None and reconciliation.unmatched > 0:
+        ctx.add_finding(
+            location=str(ctx.file_path),
+            context={
+                "detail": (
+                    f"{reconciliation.unmatched} fact(s) are not in any template of the module"
+                )
+            },
+        )
