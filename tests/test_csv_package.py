@@ -3,7 +3,10 @@
 import importlib
 import io
 import json
+import os
+import struct
 import sys
+import warnings
 import zipfile
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -464,6 +467,26 @@ def _inner_zip(names: list, encrypted: tuple = ()) -> bytes:
     return buf.getvalue()
 
 
+def _with_zip64_end_record(names: list, classic: tuple, zip64: tuple, pad: int = 0) -> bytes:
+    """Rebuild a ZIP's end records.
+
+    ``classic`` and ``zip64`` are (count, size) of the classic end record and of a Zip64
+    record + locator placed before it.  ``pad`` incompressible bytes are prepended so a large
+    declared Zip64 size stays consistent (zipfile requires offset + size == record position).
+    """
+    inner = _inner_zip(names)
+    eocd = inner.rindex(b"PK\x05\x06")
+    out = os.urandom(pad) + inner[:eocd]
+    count, size = zip64
+    record = struct.pack(
+        "<4sQ2H2L4Q", b"PK\x06\x06", 44, 45, 45, 0, 0, count, count, size, len(out) - size
+    )
+    locator = struct.pack("<4sLQL", b"PK\x06\x07", 0, len(out), 1)
+    count, size = classic
+    classic_record = struct.pack("<4s4H2LH", b"PK\x05\x06", 0, 0, count, count, size, 0, 0)
+    return out + record + locator + classic_record
+
+
 class TestAttachmentsFolder:
     """CSV-005 accepts attachments/; CSV-007 checks the EBA rules for it."""
 
@@ -546,6 +569,15 @@ class TestAttachmentsFolder:
         assert "f09.txt" in findings[0].message
         assert "f10.txt" not in findings[0].message
 
+    def test_zip_listing_of_exactly_ten_is_complete(self):
+        names = [f"f{i:02d}.txt" for i in range(10)]
+        data = _package_with({"attachments/a.zip": _inner_zip(names)})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "10 entries" in findings[0].message
+        assert "f09.txt" in findings[0].message
+        assert ", ..." not in findings[0].message
+
     def test_broken_zip_reported_without_crash(self):
         data = _package_with({"attachments/broken.zip": b"not a zip"})
         findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
@@ -554,9 +586,8 @@ class TestAttachmentsFolder:
 
     def test_zip_with_invalid_utf8_name_reported_without_crash(self):
         inner = bytearray(_inner_zip(["abcd"]))
-        # Set the UTF-8 flag in the central directory record and corrupt the name there.
+        # Set the UTF-8 flag (0x0800) in the central directory record and corrupt the name.
         cd = inner.rindex(b"PK\x01\x02")
-        inner[cd + 8] |= 0x08
         inner[cd + 9] |= 0x08
         name_at = cd + 46
         inner[name_at : name_at + 4] = b"\xff\xfe\xff\xfe"
@@ -593,3 +624,144 @@ class TestAttachmentsFolder:
         results = _write_and_validate(data, eba=False)
         assert _findings_for(results, "CSV-005") == []
         assert _findings_for(results, "CSV-007") == []
+
+    def test_rooted_package_checks_files_and_zips(self):
+        data = _package_with(
+            {
+                "attachments/macro.xlsm": b"x",
+                "attachments/a.zip": _inner_zip(["bad.docx"]),
+            },
+            root="pkg/",
+        )
+        results = _write_and_validate(data, eba=True)
+        messages = sorted(f.message for f in _findings_for(results, "CSV-007"))
+        assert len(messages) == 2
+        assert "attachments/a.zip" in messages[0]
+        assert "bad.docx" in messages[0]
+        assert "macro.xlsm" in messages[1]
+        locations = sorted(f.location for f in _findings_for(results, "CSV-007"))
+        assert locations == ["pkg/attachments/a.zip", "pkg/attachments/macro.xlsm"]
+        assert _findings_for(results, "CSV-005") == []
+
+    def test_bare_attachments_directory_entry_ok(self):
+        for root in ("", "pkg/"):
+            buf = io.BytesIO(_package_with({"attachments/n.pdf": b"x"}, root=root))
+            with zipfile.ZipFile(buf, "a") as zf:
+                zf.writestr(f"{root}attachments/", b"")
+            results = _write_and_validate(buf.getvalue(), eba=True)
+            assert _findings_for(results, "CSV-007") == []
+            assert _findings_for(results, "CSV-005") == []
+
+    def test_duplicate_zip_names_are_all_inspected(self):
+        buf = io.BytesIO(_package_with({"attachments/a.zip": _inner_zip(["bad.docx"])}))
+        with zipfile.ZipFile(buf, "a") as zf, warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)  # the duplicate name is the point
+            zf.writestr("attachments/a.zip", _inner_zip(["ok.pdf"]))
+        findings = _findings_for(_write_and_validate(buf.getvalue(), eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "bad.docx" in findings[0].message
+
+    def test_zip_with_too_many_entries_reported(self):
+        names = [f"e{i}.pdf" for i in range(10_001)]
+        data = _package_with({"attachments/a.zip": _inner_zip(names)})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "a.zip" in findings[0].message
+        assert "too many entries" in findings[0].message
+
+    def test_zip_at_entry_limit_is_inspected(self):
+        names = [f"e{i}.pdf" for i in range(10_000)]
+        data = _package_with({"attachments/a.zip": _inner_zip(names)})
+        assert _findings_for(_write_and_validate(data, eba=True), "CSV-007") == []
+
+    def test_zip_with_oversized_directory_reported(self):
+        # Entry count says 1, but the directory size is declared far over the limit.
+        inner = bytearray(_inner_zip(["a.pdf"]))
+        eocd = inner.rindex(b"PK\x05\x06")
+        inner[eocd + 12 : eocd + 16] = (50_000_000).to_bytes(4, "little")
+        data = _package_with({"attachments/a.zip": bytes(inner)})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "central directory that is too large" in findings[0].message
+
+    def test_zip_with_truncated_end_record_reported(self):
+        data = _package_with({"attachments/a.zip": b"PK\x05\x06\x00\x00"})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "a.zip" in findings[0].message
+
+    def test_attachments_reports_folder_is_not_a_data_table(self):
+        # Invalid UTF-8 would give CSV-040 if the file were taken for a data table.
+        for root in ("", "pkg/"):
+            data = _package_with({"attachments/reports/x.csv": b"\xff\xfe"}, root=root)
+            results = _write_and_validate(data, eba=False)
+            assert _findings_for(results, "CSV-040") == []
+            assert _findings_for(results, "CSV-005") == []
+
+    def test_directory_size_cap_alone(self):
+        # Fewer than 10,001 entries, but a central directory over the size cap.
+        names = [f"{i:05d}-{'x' * 600}.pdf" for i in range(9_000)]
+        data = _package_with({"attachments/a.zip": _inner_zip(names)})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "central directory that is too large" in findings[0].message
+
+    @staticmethod
+    def _limit_zip(extra_name_chars: int) -> bytes:
+        """10,000 entries whose central directory is the size cap plus ``extra_name_chars``."""
+        # A central directory record is 46 bytes plus the name: 466-char names give 512 bytes.
+        names = [f"{i:05d}{'x' * 457}.pdf" for i in range(10_000)]
+        names[0] = names[0][:-4] + "x" * extra_name_chars + ".pdf"
+        inner = _inner_zip(names)
+        directory = len(inner) - 22 - zipfile.ZipFile(io.BytesIO(inner)).start_dir
+        assert directory == 5_120_000 + extra_name_chars  # the fixture hits the cap exactly
+        return inner
+
+    def test_directory_exactly_at_size_cap_is_inspected(self):
+        data = _package_with({"attachments/a.zip": self._limit_zip(0)})
+        assert _findings_for(_write_and_validate(data, eba=True), "CSV-007") == []
+
+    def test_directory_one_byte_over_cap_reported_as_too_large(self):
+        # Exactly 10,000 entries (not too many), one byte over the directory size cap.
+        data = _package_with({"attachments/a.zip": self._limit_zip(1)})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "central directory that is too large" in findings[0].message
+
+    def test_valid_zip64_attachment_ok(self):
+        # Classic record holds the Zip64 sentinels; the Zip64 record has the real values.
+        names = [f"doc{i}.pdf" for i in range(5)]
+        plain = _inner_zip(names)
+        real_size = len(plain) - 22 - zipfile.ZipFile(io.BytesIO(plain)).start_dir
+        inner = _with_zip64_end_record(names, (0xFFFF, 0xFFFFFFFF), (5, real_size))
+        assert zipfile.ZipFile(io.BytesIO(inner)).namelist() == names  # the fixture is valid
+        data = _package_with({"attachments/a.zip": inner})
+        assert _findings_for(_write_and_validate(data, eba=True), "CSV-007") == []
+
+    def test_zip64_record_cannot_hide_a_large_directory(self):
+        # Classic record says 1 entry / 46 bytes; the Zip64 record (which zipfile prefers)
+        # declares a directory over the cap.  Fewer than 10,001 entries, so only the
+        # check before reading the directory can catch it.
+        names = [f"doc{i}.pdf" for i in range(5)]
+        inner = _with_zip64_end_record(names, (1, 46), (5, 5_200_000), pad=5_200_000)
+        data = _package_with({"attachments/a.zip": inner})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "central directory that is too large" in findings[0].message
+
+    def test_zip_without_end_record_reported(self):
+        data = _package_with({"attachments/a.zip": b"random bytes " * 50})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "a.zip" in findings[0].message
+
+    def test_lying_entry_count_is_caught_after_reading_directory(self):
+        # Declared count 1 and a directory under the size cap, but 11,000 real entries.
+        names = [f"e{i}.pdf" for i in range(11_000)]
+        inner = bytearray(_inner_zip(names))
+        eocd = inner.rindex(b"PK\x05\x06")
+        inner[eocd + 8 : eocd + 12] = (1).to_bytes(2, "little") * 2
+        data = _package_with({"attachments/a.zip": bytes(inner)})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "too many entries" in findings[0].message

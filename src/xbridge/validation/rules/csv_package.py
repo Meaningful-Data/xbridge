@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import io
 import json
-from typing import List, Optional, Set
+import struct
+import zipfile
+from typing import List, Optional, Set, Tuple
 from zipfile import BadZipFile, ZipFile
 
-from xbridge._input_safety import read_zip_entry
+from xbridge._input_safety import MAX_ZIP_ENTRIES, read_zip_entry
 from xbridge.exceptions import UnsafeInputError
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
@@ -26,6 +28,31 @@ _ATTACHMENTS_PREFIX = "attachments/"
 _ATTACHMENT_EXTENSIONS = (".pdf", ".xlsx", ".csv", ".zip")
 _INNER_ZIP_EXTENSIONS = (".pdf", ".xlsx", ".csv")
 _MAX_LISTED_ENTRIES = 10
+# zipfile builds one ZipInfo per central directory record, so an attached ZIP gets the same
+# entry cap as the package itself, plus a bound on the directory size (zipfile reads records
+# until the declared size is consumed, whatever the declared entry count).
+_MAX_INNER_DIRECTORY_SIZE = MAX_ZIP_ENTRIES * 512
+
+# Private zipfile API, absent from the typeshed stubs; see _directory_size_and_count.
+_end_rec_data = zipfile._EndRecData  # type: ignore[attr-defined]  # private API, see below
+_ECD_SIZE_INDEX = zipfile._ECD_SIZE  # type: ignore[attr-defined]  # private API, see below
+_ECD_ENTRIES_TOTAL_INDEX = zipfile._ECD_ENTRIES_TOTAL  # type: ignore[attr-defined]  # same
+
+
+def _directory_size_and_count(raw: bytes) -> Tuple[int, int]:
+    """Return (central directory size, entry count) of a ZIP held in memory.
+
+    This uses the private ``zipfile._EndRecData`` on purpose: it is the very function
+    ``ZipFile.__init__`` uses, so the values are exactly the ones ``ZipFile`` will read
+    (Zip64 records and locators included), on every supported CPython.  A hand-written parser
+    could disagree with it and let a crafted trailer bypass the cap.  It reads only the end
+    records, so nothing is allocated per entry.  Raises BadZipFile when there is no end
+    record; other errors on crafted input (OSError, struct.error) are handled by the caller.
+    """
+    endrec = _end_rec_data(io.BytesIO(raw))
+    if endrec is None:
+        raise BadZipFile("end of central directory record not found")
+    return int(endrec[_ECD_SIZE_INDEX]), int(endrec[_ECD_ENTRIES_TOTAL_INDEX])
 
 
 def _open_zip(ctx: ValidationContext) -> Optional[ZipFile]:
@@ -223,12 +250,44 @@ def _offending_inner_entries(zf: ZipFile) -> List[str]:
     return bad
 
 
-def _check_attached_zip(ctx: ValidationContext, entry: str, logical: str) -> None:
-    """Report a finding when an attached ZIP breaks rule (e) of the EBA Filing Rules."""
+def _check_attached_zip(ctx: ValidationContext, index: int, logical: str) -> None:
+    """Report a finding when an attached ZIP breaks rule (e) of the EBA Filing Rules.
+
+    ``index`` is the position of the attachment in the outer ZIP, so that duplicate entry
+    names are each inspected.
+    """
+    entry = logical
     try:
         with ZipFile(ctx.file_path) as outer:
-            raw = read_zip_entry(outer, entry)
+            # ``index`` comes from the namelist of this same archive, so it is in range.
+            info = outer.infolist()[index]
+            entry = info.filename
+            raw = read_zip_entry(outer, info)
+        size, count = _directory_size_and_count(raw)
+        if count > MAX_ZIP_ENTRIES or size > _MAX_INNER_DIRECTORY_SIZE:
+            reason = (
+                f"has too many entries (more than {MAX_ZIP_ENTRIES})"
+                if count > MAX_ZIP_ENTRIES
+                else "has a central directory that is too large"
+            )
+            ctx.add_finding(
+                location=entry,
+                context={"detail": f"{logical} {reason} to be inspected"},
+            )
+            return
         with ZipFile(io.BytesIO(raw)) as inner:
+            # The declared count can lie: zipfile reads records until the declared size is used.
+            if len(inner.infolist()) > MAX_ZIP_ENTRIES:
+                ctx.add_finding(
+                    location=entry,
+                    context={
+                        "detail": (
+                            f"{logical} has too many entries (more than {MAX_ZIP_ENTRIES}) "
+                            "to be inspected"
+                        )
+                    },
+                )
+                return
             bad = _offending_inner_entries(inner)
     # The attachment is untrusted: any parse failure (bad structure, invalid UTF-8 names, unsafe
     # entry; UnicodeDecodeError and UnsafeInputError are ValueErrors) becomes a finding.
@@ -239,6 +298,7 @@ def _check_attached_zip(ctx: ValidationContext, entry: str, logical: str) -> Non
         NotImplementedError,
         OSError,
         EOFError,
+        struct.error,
     ) as exc:
         ctx.add_finding(
             location=entry,
@@ -267,7 +327,7 @@ def check_attachments_folder(ctx: ValidationContext) -> None:
         return
     prefix = ctx.zip_root_prefix
     reported_folders: Set[str] = set()
-    for entry in entries:
+    for index, entry in enumerate(entries):
         logical = entry[len(prefix) :] if prefix and entry.startswith(prefix) else entry
         if not logical.startswith(_ATTACHMENTS_PREFIX):
             continue
@@ -293,4 +353,4 @@ def check_attachments_folder(ctx: ValidationContext) -> None:
                 },
             )
         elif lower.endswith(".zip"):
-            _check_attached_zip(ctx, entry, logical)
+            _check_attached_zip(ctx, index, logical)

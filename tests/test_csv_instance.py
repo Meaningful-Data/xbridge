@@ -145,18 +145,27 @@ def test_converter_preserves_name_root_and_manifests(tmp_path: Path):
 
 
 def test_csv_instance_ignores_attachments_folder(tmp_path):
-    """An attachments/ folder does not change what CsvInstance reads."""
-    src = Path(__file__).parent / "test_files" / "sample_3_3" / "test1_out.zip"
-    dst = tmp_path / "with_attachments.zip"
-    with ZipFile(src) as zin, ZipFile(dst, "w") as zout:
+    """An attachments/ folder (even with a reports/ sub-folder) does not change the conversion."""
+    root = next(iter(_zip_root_prefixes(DORA_SAMPLE)), "")
+    prefix = f"{root}/" if root and not root.endswith("/") else root
+    with_att = tmp_path / "in" / DORA_SAMPLE.name
+    with_att.parent.mkdir()
+    with ZipFile(DORA_SAMPLE) as zin, ZipFile(with_att, "w") as zout:
         for item in zin.infolist():
             zout.writestr(item, zin.read(item.filename))
-        zout.writestr("test1_in/attachments/notes.pdf", b"%PDF")
-        zout.writestr("test1_in/attachments/data.csv", "a,b\n1,2\n")
+        zout.writestr(f"{prefix}attachments/notes.pdf", b"%PDF")
+        zout.writestr(f"{prefix}attachments/reports/extra.csv", "a,b\n1,2\n")
 
-    plain = CsvInstance(src)
-    attached = CsvInstance(dst)
-    assert attached.root_folder == plain.root_folder
-    assert attached.module_ref == plain.module_ref
-    assert sorted(p.name for p in attached.table_files) == sorted(p.name for p in plain.table_files)
-    assert not any("attachments" in str(p) for p in attached.table_files)
+    plain_inst = CsvInstance(DORA_SAMPLE)
+    att_inst = CsvInstance(with_att)
+    assert sorted(p.name for p in att_inst.table_files) == sorted(
+        p.name for p in plain_inst.table_files
+    )
+
+    def converted(src: Path, out: Path) -> dict:
+        out.mkdir()
+        out_zip = Converter(src).convert(out, headers_as_datapoints=False)
+        with ZipFile(out_zip) as z:
+            return {n: z.read(n) for n in z.namelist()}
+
+    assert converted(with_att, tmp_path / "o1") == converted(DORA_SAMPLE, tmp_path / "o2")

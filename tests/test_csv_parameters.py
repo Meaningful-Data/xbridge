@@ -418,6 +418,34 @@ class TestCSV024BaseCurrency:
         results = _write_and_validate(data)
         assert _findings_for(results, "CSV-024") == []
 
+    def test_datapoints_in_attachments_are_not_reported_facts(self):
+        """A monetary datapoint only in attachments/reports/ does not require baseCurrency."""
+        params = "name,value\nentityID,LEI123\nrefPeriod,2025-12-31\ndecimalsMonetary,-3\n"
+        files = {
+            "META-INF/reportPackage.json": _rpkg(),
+            "reports/report.json": _report_with_extends(_IF_TM_EXTENDS),
+            "reports/parameters.csv": params,
+            "reports/i_10.01.csv": "datapoint,factValue\n",
+            "attachments/reports/i_10.01.csv": "datapoint,factValue\ndp32354,1\n",
+        }
+        results = _write_and_validate(_make_zip(**files))
+        assert _findings_for(results, "CSV-024") == []
+
+    def test_table_files_in_attachments_are_not_reported_tables(self):
+        """A table file only in attachments/reports/ does not make its table reported."""
+        params = "name,value\nentityID,LEI123\nrefPeriod,2025-12-31\ndecimalsMonetary,-3\n"
+        files = {
+            "META-INF/reportPackage.json": _rpkg(),
+            "reports/report.json": _report_with_extends(_IF_TM_EXTENDS),
+            "reports/parameters.csv": params,
+            # The datapoint of i_10.01 is in a report file, but the table file itself is
+            # only an attachment, so the table is not reported.
+            "reports/other.csv": "datapoint,factValue\ndp32354,1\n",
+            "attachments/reports/i_10.01.csv": "datapoint,factValue\n",
+        }
+        results = _write_and_validate(_make_zip(**files))
+        assert _findings_for(results, "CSV-024") == []
+
 
 # ── CSV-025: decimals parameters MUST match metric types ─────────────
 
