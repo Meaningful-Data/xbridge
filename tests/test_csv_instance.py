@@ -142,3 +142,41 @@ def test_converter_preserves_name_root_and_manifests(tmp_path: Path):
                 header = next(csv.reader(io.TextIOWrapper(f, encoding="utf-8")))
                 assert "datapoint" in header, f"{name}: missing 'datapoint'"
                 assert "factValue" in header, f"{name}: missing 'factValue'"
+
+
+def test_csv_conversion_keeps_attachments_folder(tmp_path):
+    """attachments/ (even with a reports/ sub-folder) is copied unchanged, tables are not touched."""
+    root = next(iter(_zip_root_prefixes(DORA_SAMPLE)), "")
+    prefix = f"{root}/" if root and not root.endswith("/") else root
+    attachments = {
+        f"{prefix}attachments/notes.pdf": b"%PDF\x00\xff binary",
+        f"{prefix}attachments/data.csv": b"a,b\n1,2\n",
+        f"{prefix}attachments/reports/extra.csv": b"a,b\n3,4\n",
+    }
+    with_att = tmp_path / "in" / DORA_SAMPLE.name
+    with_att.parent.mkdir()
+    with ZipFile(DORA_SAMPLE) as zin, ZipFile(with_att, "w") as zout:
+        for item in zin.infolist():
+            zout.writestr(item, zin.read(item.filename))
+        for name, content in attachments.items():
+            zout.writestr(name, content)
+
+    plain_inst = CsvInstance(DORA_SAMPLE)
+    att_inst = CsvInstance(with_att)
+    assert sorted(p.name for p in att_inst.table_files) == sorted(
+        p.name for p in plain_inst.table_files
+    )
+
+    def converted(src: Path, out: Path) -> dict:
+        out.mkdir()
+        out_zip = Converter(src).convert(out, headers_as_datapoints=False)
+        with ZipFile(out_zip) as z:
+            return {n: z.read(n) for n in z.namelist()}
+
+    with_result = converted(with_att, tmp_path / "o1")
+    plain_result = converted(DORA_SAMPLE, tmp_path / "o2")
+
+    kept = {n: c for n, c in with_result.items() if "/attachments/" in n}
+    assert kept == {n: attachments[n] for n in attachments}
+    others = {n: c for n, c in with_result.items() if "/attachments/" not in n}
+    assert others == plain_result

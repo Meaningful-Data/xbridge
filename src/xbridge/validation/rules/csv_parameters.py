@@ -14,6 +14,7 @@ from xbridge.validation._registry import rule_impl
 from xbridge.validation.rules._helpers import (
     CSV_INFINITE_DECIMALS,
     XML_INFINITE_DECIMALS,
+    in_attachments,
     read_report_text,
 )
 
@@ -99,7 +100,7 @@ def _get_zip_table_filenames(ctx: ValidationContext) -> Set[str]:
         with ZipFile(ctx.file_path) as zf:
             names: Set[str] = set()
             for entry in zf.namelist():
-                if not entry.endswith(".csv"):
+                if not entry.endswith(".csv") or in_attachments(ctx, entry):
                     continue
                 # Accept both flat (reports/x.csv) and rooted (folder/reports/x.csv)
                 parts = entry.replace("\\", "/").split("/")
@@ -118,7 +119,7 @@ def _get_reported_datapoints(ctx: ValidationContext) -> Set[str]:
     try:
         with ZipFile(ctx.file_path) as zf:
             for entry in zf.namelist():
-                if not entry.endswith(".csv"):
+                if not entry.endswith(".csv") or in_attachments(ctx, entry):
                     continue
                 parts = entry.replace("\\", "/").split("/")
                 if "reports" not in parts:

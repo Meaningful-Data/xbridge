@@ -10,7 +10,7 @@ from zipfile import BadZipFile, ZipFile
 from xbridge._input_safety import read_zip_entry
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
-from xbridge.validation.rules._helpers import read_report_text
+from xbridge.validation.rules._helpers import in_attachments, read_report_text
 from xbridge.validation.rules.csv_package import _REPORT_METADATA, _get_namelist
 
 _EXCLUDED_CSV = {"parameters.csv", "FilingIndicators.csv"}
@@ -41,7 +41,11 @@ def _iter_data_tables(ctx: ValidationContext) -> List[Tuple[str, bytes]]:
             result: List[Tuple[str, bytes]] = []
             for entry in zf.namelist():
                 parts = entry.replace("\\", "/").split("/")
-                if not entry.endswith(".csv") or "reports" not in parts:
+                if (
+                    not entry.endswith(".csv")
+                    or "reports" not in parts
+                    or in_attachments(ctx, entry)
+                ):
                     continue
                 if parts[-1] in _EXCLUDED_CSV:
                     continue
