@@ -433,3 +433,163 @@ class TestCSV005NoExtraneousFiles:
         data = buf.getvalue()
         results = _write_and_validate(data)
         assert _findings_for(results, "CSV-005") == []
+
+
+# ── CSV-005 / CSV-007: attachments folder (EBA Filing Rules v5.10) ────
+
+
+def _package_with(extra: dict, root: str = "") -> bytes:
+    """Build a minimal package plus extra entries (str or bytes contents)."""
+    files = {
+        f"{root}META-INF/reportPackage.json": _good_report_package_json(),
+        f"{root}reports/report.json": _good_report_json(),
+        **{f"{root}{name}": content for name, content in extra.items()},
+    }
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, content in files.items():
+            zf.writestr(name, content)
+    return buf.getvalue()
+
+
+def _inner_zip(names: list, encrypted: tuple = ()) -> bytes:
+    """Build a ZIP; entries in ``encrypted`` get the encryption flag in the directory."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name in names:
+            zf.writestr(name, b"x")
+            if name in encrypted:
+                # writestr resets the flags; the central directory is written on close.
+                zf.getinfo(name).flag_bits |= 0x1
+    return buf.getvalue()
+
+
+class TestAttachmentsFolder:
+    """CSV-005 accepts attachments/; CSV-007 checks the EBA rules for it."""
+
+    def setup_method(self) -> None:
+        _ensure_registered()
+
+    def test_pdf_in_rooted_package_ok(self):
+        data = _package_with({"attachments/notes.pdf": b"%PDF"}, root="pkg/")
+        results = _write_and_validate(data, eba=True)
+        assert _findings_for(results, "CSV-005") == []
+        assert _findings_for(results, "CSV-007") == []
+
+    def test_flat_package_xlsx_and_uppercase_csv_ok(self):
+        data = _package_with({"attachments/data.xlsx": b"x", "attachments/x.CSV": "a,b"})
+        results = _write_and_validate(data, eba=True)
+        assert _findings_for(results, "CSV-005") == []
+        assert _findings_for(results, "CSV-007") == []
+
+    def test_real_sample_with_attachment(self):
+        src = Path(__file__).parent / "test_files" / "sample_3_3" / "test1_out.zip"
+        buf = io.BytesIO(src.read_bytes())
+        with zipfile.ZipFile(buf, "a") as zf:
+            zf.writestr("test1_in/attachments/notes.pdf", b"%PDF")
+        results = _write_and_validate(buf.getvalue(), eba=True)
+        assert _findings_for(results, "CSV-005") == []
+        assert _findings_for(results, "CSV-007") == []
+
+    def test_forbidden_extension_reported_by_name(self):
+        for name in ("macro.xlsm", "old.xls"):
+            data = _package_with({f"attachments/{name}": b"x"})
+            results = _write_and_validate(data, eba=True)
+            findings = _findings_for(results, "CSV-007")
+            assert len(findings) == 1
+            assert findings[0].severity == Severity.ERROR
+            assert name in findings[0].message
+            assert _findings_for(results, "CSV-005") == []
+
+    def test_subfolder_reported_once(self):
+        data = _package_with({"attachments/sub/x.pdf": b"x", "attachments/sub/y.pdf": b"x"})
+        results = _write_and_validate(data, eba=True)
+        findings = _findings_for(results, "CSV-007")
+        assert len(findings) == 1
+        assert "attachments/sub/" in findings[0].message
+        assert _findings_for(results, "CSV-005") == []
+
+    def test_zip_with_allowed_files_ok(self):
+        inner = _inner_zip(["a.pdf", "b.XLSX", "c.csv", "folder/"])
+        data = _package_with({"attachments/a.zip": inner})
+        results = _write_and_validate(data, eba=True)
+        assert _findings_for(results, "CSV-007") == []
+
+    def test_zip_with_docx_reported(self):
+        data = _package_with({"attachments/a.zip": _inner_zip(["ok.pdf", "bad.docx"])})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "a.zip" in findings[0].message
+        assert "bad.docx" in findings[0].message
+        assert "ok.pdf" not in findings[0].message
+
+    def test_zip_with_nested_zip_reported(self):
+        data = _package_with({"attachments/a.zip": _inner_zip(["n.zip"])})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "n.zip" in findings[0].message
+
+    def test_zip_with_encrypted_entry_reported(self):
+        inner = _inner_zip(["secret.pdf", "plain.pdf"], encrypted=("secret.pdf",))
+        data = _package_with({"attachments/a.zip": inner})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "secret.pdf" in findings[0].message
+        assert "plain.pdf" not in findings[0].message
+
+    def test_zip_listing_is_capped_at_ten(self):
+        names = [f"f{i:02d}.txt" for i in range(12)]
+        data = _package_with({"attachments/a.zip": _inner_zip(names)})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "12 entries" in findings[0].message
+        assert "f09.txt" in findings[0].message
+        assert "f10.txt" not in findings[0].message
+
+    def test_broken_zip_reported_without_crash(self):
+        data = _package_with({"attachments/broken.zip": b"not a zip"})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "broken.zip" in findings[0].message
+
+    def test_zip_with_invalid_utf8_name_reported_without_crash(self):
+        inner = bytearray(_inner_zip(["abcd"]))
+        # Set the UTF-8 flag in the central directory record and corrupt the name there.
+        cd = inner.rindex(b"PK\x01\x02")
+        inner[cd + 8] |= 0x08
+        inner[cd + 9] |= 0x08
+        name_at = cd + 46
+        inner[name_at : name_at + 4] = b"\xff\xfe\xff\xfe"
+        data = _package_with({"attachments/a.zip": bytes(inner)})
+        findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
+        assert len(findings) == 1
+        assert "a.zip" in findings[0].message
+
+    def test_empty_subfolder_entry_reported(self):
+        buf = io.BytesIO(_package_with({}))
+        with zipfile.ZipFile(buf, "a") as zf:
+            zf.writestr("attachments/sub/", b"")
+        results = _write_and_validate(buf.getvalue(), eba=True)
+        findings = _findings_for(results, "CSV-007")
+        assert len(findings) == 1
+        assert "attachments/sub/" in findings[0].message
+        assert _findings_for(results, "CSV-005") == []
+
+    def test_other_folders_still_extraneous(self):
+        for name in ("extra/file.txt", "Attachments/notes.pdf"):
+            data = _package_with({name: b"x"})
+            findings = _findings_for(_write_and_validate(data, eba=True), "CSV-005")
+            assert len(findings) == 1
+            assert name in findings[0].message
+
+    def test_eba_false_ignores_attachments(self):
+        data = _package_with(
+            {
+                "attachments/macro.xlsm": b"x",
+                "attachments/sub/x.pdf": b"x",
+                "attachments/n.pdf": b"x",
+            }
+        )
+        results = _write_and_validate(data, eba=False)
+        assert _findings_for(results, "CSV-005") == []
+        assert _findings_for(results, "CSV-007") == []

@@ -279,8 +279,9 @@ xBRL-CSV 1.0 specification (REC 2021-10-13, errata 2023-04-19).
    CSV-002|ERROR|No|--|No|The ZIP MUST contain ``META-INF/reportPackage.json``.
    CSV-003|ERROR|No|--|No|``reportPackage.json`` ``documentType`` MUST be ``"https://xbrl.org/report-package/2023"``.
    CSV-004|ERROR|No|--|No|The ZIP MUST contain exactly one ``reports/`` folder with exactly one ``report.json`` file.
-   CSV-005|ERROR|No|--|No|The ZIP archive MUST NOT contain extraneous files (``.DS_Store``, ``Thumbs.db``, ``__MACOSX/``, etc.). If ``report.json`` fails CSV-040, the validator cannot check which CSV tables it declares and skips those files here.
+   CSV-005|ERROR|No|--|No|The ZIP archive MUST NOT contain extraneous files (``.DS_Store``, ``Thumbs.db``, ``__MACOSX/``, etc.). Files under ``attachments/`` are left to CSV-007. If ``report.json`` fails CSV-040, the validator cannot check which CSV tables it declares and skips those files here.
    CSV-006|ERROR|No|--|No|The ZIP archive MUST contain a single top-level directory (STLD) as required by the XBRL Report Package 1.0 specification.
+   CSV-007|ERROR|Yes|Examples › xBRL-CSV reports › 3. attachments folder|No|The optional ``attachments/`` folder (EBA Filing Rules v5.10) MUST only contain ``.pdf``, ``.xlsx``, ``.csv`` and ``.zip`` files, with no sub-folders. A ``.zip`` attachment is not processed as a report package, but MUST be a valid ZIP that only contains ``.pdf``, ``.xlsx`` or ``.csv`` files (no nested ``.zip``) and is not encrypted. Inner entries are checked from the ZIP directory, never decompressed.
 
 2.2 Metadata File (report.json)
 -------------------------------
@@ -578,10 +579,10 @@ Rule Coverage Summary
 
    XML-only format rules|35|XML-001 -- XML-072
    XML-only EBA rules|12|EBA-CUR-001, -002, -004, EBA-ENTITY-003, EBA-1.7.1, EBA-2.5, EBA-2.16, EBA-2.25, EBA-GUIDE-001, -003, -005, -006
-   CSV-only format rules|41|CSV-001 -- CSV-062
+   CSV-only format rules|42|CSV-001 -- CSV-062
    Shared EBA rules|16|EBA-ENTITY, EBA-DEC, EBA-CUR, EBA-UNIT, EBA-DATE, EBA-2.16.1, EBA-2.24, EBA-2.26, EBA-GUIDE-002/-004/-007
    Submission naming rules|13|EBA-NAME-001 -- EBA-NAME-071
-   **Total unique rules**|**104 + 13 naming**|
+   **Total unique rules**|**105 + 13 naming**|
 
 Effective rules per format:
 
@@ -591,5 +592,5 @@ Effective rules per format:
    :delim: |
 
    XML|63|35 XML-only + 12 XML-only EBA + 16 shared EBA
-   CSV|57|41 CSV-only + 16 shared EBA
+   CSV|58|42 CSV-only + 16 shared EBA
    Naming|12|11 shared + 1 format-specific rule when ``eba=True``

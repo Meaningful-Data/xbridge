@@ -1,12 +1,14 @@
-"""CSV-001..CSV-005: Report package structure checks."""
+"""CSV-001..CSV-005, CSV-007: Report package structure checks."""
 
 from __future__ import annotations
 
+import io
 import json
 from typing import List, Optional, Set
 from zipfile import BadZipFile, ZipFile
 
 from xbridge._input_safety import read_zip_entry
+from xbridge.exceptions import UnsafeInputError
 from xbridge.validation._context import ValidationContext
 from xbridge.validation._registry import rule_impl
 from xbridge.validation.rules._helpers import read_report_text
@@ -19,6 +21,11 @@ _REPORT_METADATA = (_REPORT_JSON, _PARAMETERS_CSV, _FILING_INDICATORS_CSV)
 _EXPECTED_DOC_TYPE = "https://xbrl.org/report-package/2023"
 
 _NAMELIST_SENTINEL = "_zip_namelist_checked"
+
+_ATTACHMENTS_PREFIX = "attachments/"
+_ATTACHMENT_EXTENSIONS = (".pdf", ".xlsx", ".csv", ".zip")
+_INNER_ZIP_EXTENSIONS = (".pdf", ".xlsx", ".csv")
+_MAX_LISTED_ENTRIES = 10
 
 
 def _open_zip(ctx: ValidationContext) -> Optional[ZipFile]:
@@ -186,6 +193,9 @@ def check_no_extraneous_files(ctx: ValidationContext) -> None:
             continue
         # Strip root folder prefix for comparison against logical paths.
         logical = entry[len(prefix) :] if prefix and entry.startswith(prefix) else entry
+        # Attachments (EBA Filing Rules v5.10) are not part of the report; see CSV-007.
+        if logical.startswith(_ATTACHMENTS_PREFIX):
+            continue
         # Without readable metadata we cannot tell which tables the report declares.
         if unreadable_report and logical.startswith("reports/") and logical.endswith(".csv"):
             continue
@@ -194,3 +204,93 @@ def check_no_extraneous_files(ctx: ValidationContext) -> None:
                 location=entry,
                 context={"detail": f"extraneous file: {entry}"},
             )
+
+
+# ── CSV-007 ──────────────────────────────────────────────────────────
+
+
+def _offending_inner_entries(zf: ZipFile) -> List[str]:
+    """Names of inner entries that are not allowed in an attached ZIP.
+
+    Only the central directory is read; inner entries are never decompressed.
+    """
+    bad: List[str] = []
+    for info in zf.infolist():
+        if info.filename.endswith("/"):
+            continue
+        if info.flag_bits & 0x1 or not info.filename.lower().endswith(_INNER_ZIP_EXTENSIONS):
+            bad.append(info.filename)
+    return bad
+
+
+def _check_attached_zip(ctx: ValidationContext, entry: str, logical: str) -> None:
+    """Report a finding when an attached ZIP breaks rule (e) of the EBA Filing Rules."""
+    try:
+        with ZipFile(ctx.file_path) as outer:
+            raw = read_zip_entry(outer, entry)
+        with ZipFile(io.BytesIO(raw)) as inner:
+            bad = _offending_inner_entries(inner)
+    # The attachment is untrusted: any parse failure (bad structure, invalid UTF-8 names, unsafe
+    # entry; UnicodeDecodeError and UnsafeInputError are ValueErrors) becomes a finding.
+    except (
+        BadZipFile,
+        UnsafeInputError,
+        ValueError,
+        NotImplementedError,
+        OSError,
+        EOFError,
+    ) as exc:
+        ctx.add_finding(
+            location=entry,
+            context={"detail": f"{logical} cannot be inspected as a ZIP file: {exc}"},
+        )
+        return
+    if bad:
+        listed = ", ".join(bad[:_MAX_LISTED_ENTRIES])
+        more = "" if len(bad) <= _MAX_LISTED_ENTRIES else ", ..."
+        ctx.add_finding(
+            location=entry,
+            context={
+                "detail": (
+                    f"{logical} contains {len(bad)} entries that are encrypted or are not "
+                    f".pdf, .xlsx or .csv files: {listed}{more}"
+                )
+            },
+        )
+
+
+@rule_impl("CSV-007")
+def check_attachments_folder(ctx: ValidationContext) -> None:
+    """Files in the attachments folder MUST be .pdf, .xlsx, .csv or valid .zip files."""
+    entries = _get_namelist(ctx)
+    if entries is None:
+        return
+    prefix = ctx.zip_root_prefix
+    reported_folders: Set[str] = set()
+    for entry in entries:
+        logical = entry[len(prefix) :] if prefix and entry.startswith(prefix) else entry
+        if not logical.startswith(_ATTACHMENTS_PREFIX):
+            continue
+        rest = logical[len(_ATTACHMENTS_PREFIX) :]
+        if not rest:
+            continue
+        parts = rest.split("/")
+        if len(parts) > 1:
+            folder = f"{_ATTACHMENTS_PREFIX}{parts[0]}/"
+            if folder not in reported_folders:
+                reported_folders.add(folder)
+                ctx.add_finding(
+                    location=entry,
+                    context={"detail": f"sub-folders are not permitted: {folder}"},
+                )
+            continue
+        lower = rest.lower()
+        if not lower.endswith(_ATTACHMENT_EXTENSIONS):
+            ctx.add_finding(
+                location=entry,
+                context={
+                    "detail": f"{logical} is not a .pdf, .xlsx, .csv or .zip file",
+                },
+            )
+        elif lower.endswith(".zip"):
+            _check_attached_zip(ctx, entry, logical)

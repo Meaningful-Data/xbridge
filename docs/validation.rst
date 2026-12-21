@@ -387,7 +387,7 @@ Module Structure
         ├── xml_units.py          # XML-050
         ├── xml_document.py       # XML-060 – XML-069
         ├── xml_taxonomy.py       # XML-070 – XML-072
-        ├── csv_package.py        # CSV-001 – CSV-006
+        ├── csv_package.py        # CSV-001 – CSV-007
         ├── csv_metadata.py       # CSV-010 – CSV-016
         ├── csv_parameters.py     # CSV-020 – CSV-027
         ├── csv_filing_indicators.py

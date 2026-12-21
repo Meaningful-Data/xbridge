@@ -142,3 +142,21 @@ def test_converter_preserves_name_root_and_manifests(tmp_path: Path):
                 header = next(csv.reader(io.TextIOWrapper(f, encoding="utf-8")))
                 assert "datapoint" in header, f"{name}: missing 'datapoint'"
                 assert "factValue" in header, f"{name}: missing 'factValue'"
+
+
+def test_csv_instance_ignores_attachments_folder(tmp_path):
+    """An attachments/ folder does not change what CsvInstance reads."""
+    src = Path(__file__).parent / "test_files" / "sample_3_3" / "test1_out.zip"
+    dst = tmp_path / "with_attachments.zip"
+    with ZipFile(src) as zin, ZipFile(dst, "w") as zout:
+        for item in zin.infolist():
+            zout.writestr(item, zin.read(item.filename))
+        zout.writestr("test1_in/attachments/notes.pdf", b"%PDF")
+        zout.writestr("test1_in/attachments/data.csv", "a,b\n1,2\n")
+
+    plain = CsvInstance(src)
+    attached = CsvInstance(dst)
+    assert attached.root_folder == plain.root_folder
+    assert attached.module_ref == plain.module_ref
+    assert sorted(p.name for p in attached.table_files) == sorted(p.name for p in plain.table_files)
+    assert not any("attachments" in str(p) for p in attached.table_files)
