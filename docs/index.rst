@@ -115,7 +115,7 @@ What's New
 
 **Unreleased**
 
-* **xBRL-CSV packages may include an ``attachments/`` folder** (EBA Filing Rules v5.10, Examples › xBRL-CSV reports › 3. attachments folder): **CSV-005** no longer reports its files as extraneous, and the new **CSV-007** (ERROR, CSV, EBA) checks them: only ``.pdf``, ``.xlsx``, ``.csv`` and ``.zip`` files, no sub-folders, and ``.zip`` attachments must be valid, unencrypted and contain only ``.pdf``, ``.xlsx`` or ``.csv`` files. Attachments are not validated otherwise and are ignored by the conversion (#150)
+* **xBRL-CSV packages may include an ``attachments/`` folder** (EBA Filing Rules v5.10, Examples › xBRL-CSV reports › 3. attachments folder): **CSV-005** no longer reports its files as extraneous, and the new **CSV-007** (ERROR, CSV, EBA) checks them: only ``.pdf``, ``.xlsx``, ``.csv`` and ``.zip`` files, no sub-folders, and ``.zip`` attachments must be valid, unencrypted and contain only ``.pdf``, ``.xlsx`` or ``.csv`` files. Attachments are not validated otherwise, and the CSV to CSV conversion copies them unchanged into the converted package (#150)
 * **New validation rule CSV-027** (ERROR, CSV, EBA): ``parameters.csv`` MUST only contain the parameters defined by the module, as required by the EBA Filing Rules v5.9 (Examples › xBRL-CSV reports › b. parameters.csv). Each parameter the module does not declare (e.g. ``baseCurrency`` in ``p3dh_pillar3_4.4``) is reported by name (#137)
 * **Reporting subject follows EBA Filing Rules v5.9 §3.6** (#138):
 

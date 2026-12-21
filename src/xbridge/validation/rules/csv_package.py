@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import io
 import json
 import struct
 import zipfile
-from typing import List, Optional, Set, Tuple
+import zlib
+from typing import IO, List, Optional, Set, Tuple
 from zipfile import BadZipFile, ZipFile
 
 from xbridge._input_safety import MAX_ZIP_ENTRIES, read_zip_entry
@@ -33,26 +33,32 @@ _MAX_LISTED_ENTRIES = 10
 # until the declared size is consumed, whatever the declared entry count).
 _MAX_INNER_DIRECTORY_SIZE = MAX_ZIP_ENTRIES * 512
 
-# Private zipfile API, absent from the typeshed stubs; see _directory_size_and_count.
-_end_rec_data = zipfile._EndRecData  # type: ignore[attr-defined]  # private API, see below
-_ECD_SIZE_INDEX = zipfile._ECD_SIZE  # type: ignore[attr-defined]  # private API, see below
-_ECD_ENTRIES_TOTAL_INDEX = zipfile._ECD_ENTRIES_TOTAL  # type: ignore[attr-defined]  # same
 
-
-def _directory_size_and_count(raw: bytes) -> Tuple[int, int]:
-    """Return (central directory size, entry count) of a ZIP held in memory.
+def _directory_size_and_count(fileobj: IO[bytes]) -> Optional[Tuple[int, int]]:
+    """Return (central directory size, entry count) of a ZIP read from a seekable stream.
 
     This uses the private ``zipfile._EndRecData`` on purpose: it is the very function
     ``ZipFile.__init__`` uses, so the values are exactly the ones ``ZipFile`` will read
     (Zip64 records and locators included), on every supported CPython.  A hand-written parser
     could disagree with it and let a crafted trailer bypass the cap.  It reads only the end
-    records, so nothing is allocated per entry.  Raises BadZipFile when there is no end
-    record; other errors on crafted input (OSError, struct.error) are handled by the caller.
+    records, so nothing is allocated per entry.
+
+    The private names are resolved here, not at import time, so that a Python version that
+    renames them only disables the inspection of attached ZIPs (None is returned and the caller
+    reports it) instead of breaking the import of every validation rule.
+
+    Raises BadZipFile when there is no end record; other errors on crafted input (OSError,
+    struct.error) are handled by the caller.
     """
-    endrec = _end_rec_data(io.BytesIO(raw))
+    end_rec_data = getattr(zipfile, "_EndRecData", None)
+    size_index = getattr(zipfile, "_ECD_SIZE", None)
+    entries_index = getattr(zipfile, "_ECD_ENTRIES_TOTAL", None)
+    if end_rec_data is None or size_index is None or entries_index is None:
+        return None
+    endrec = end_rec_data(fileobj)
     if endrec is None:
         raise BadZipFile("end of central directory record not found")
-    return int(endrec[_ECD_SIZE_INDEX]), int(endrec[_ECD_ENTRIES_TOTAL_INDEX])
+    return int(endrec[size_index]), int(endrec[entries_index])
 
 
 def _open_zip(ctx: ValidationContext) -> Optional[ZipFile]:
@@ -262,37 +268,50 @@ def _check_attached_zip(ctx: ValidationContext, index: int, logical: str) -> Non
             # ``index`` comes from the namelist of this same archive, so it is in range.
             info = outer.infolist()[index]
             entry = info.filename
-            raw = read_zip_entry(outer, info)
-        size, count = _directory_size_and_count(raw)
-        if count > MAX_ZIP_ENTRIES or size > _MAX_INNER_DIRECTORY_SIZE:
-            reason = (
-                f"has too many entries (more than {MAX_ZIP_ENTRIES})"
-                if count > MAX_ZIP_ENTRIES
-                else "has a central directory that is too large"
-            )
-            ctx.add_finding(
-                location=entry,
-                context={"detail": f"{logical} {reason} to be inspected"},
-            )
-            return
-        with ZipFile(io.BytesIO(raw)) as inner:
-            # The declared count can lie: zipfile reads records until the declared size is used.
-            if len(inner.infolist()) > MAX_ZIP_ENTRIES:
-                ctx.add_finding(
-                    location=entry,
-                    context={
-                        "detail": (
-                            f"{logical} has too many entries (more than {MAX_ZIP_ENTRIES}) "
-                            "to be inspected"
+            # The attachment is streamed, never loaded whole: the outer archive was already
+            # checked by check_zip, and the stream stops at the declared size (CRC checked).
+            with outer.open(info) as stream:
+                result = _directory_size_and_count(stream)
+                if result is None:
+                    ctx.add_finding(
+                        location=entry,
+                        context={
+                            "detail": f"{logical} cannot be inspected safely on this Python version"
+                        },
+                    )
+                    return
+                size, count = result
+                if count > MAX_ZIP_ENTRIES or size > _MAX_INNER_DIRECTORY_SIZE:
+                    reason = (
+                        f"has too many entries (more than {MAX_ZIP_ENTRIES})"
+                        if count > MAX_ZIP_ENTRIES
+                        else "has a central directory that is too large"
+                    )
+                    ctx.add_finding(
+                        location=entry,
+                        context={"detail": f"{logical} {reason} to be inspected"},
+                    )
+                    return
+                with ZipFile(stream) as inner:
+                    # The declared count can lie: zipfile reads records until the declared size is
+                    # used.
+                    if len(inner.infolist()) > MAX_ZIP_ENTRIES:
+                        ctx.add_finding(
+                            location=entry,
+                            context={
+                                "detail": (
+                                    f"{logical} has too many entries (more than {MAX_ZIP_ENTRIES}) "
+                                    "to be inspected"
+                                )
+                            },
                         )
-                    },
-                )
-                return
-            bad = _offending_inner_entries(inner)
+                        return
+                    bad = _offending_inner_entries(inner)
     # The attachment is untrusted: any parse failure (bad structure, invalid UTF-8 names, unsafe
     # entry; UnicodeDecodeError and UnsafeInputError are ValueErrors) becomes a finding.
     except (
         BadZipFile,
+        zlib.error,
         UnsafeInputError,
         ValueError,
         NotImplementedError,

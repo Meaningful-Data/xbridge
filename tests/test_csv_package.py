@@ -6,10 +6,14 @@ import json
 import os
 import struct
 import sys
+import tracemalloc
+import types
 import warnings
 import zipfile
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+
+import pytest
 
 from xbridge.validation._engine import run_validation
 from xbridge.validation._models import Severity
@@ -765,3 +769,56 @@ class TestAttachmentsFolder:
         findings = _findings_for(_write_and_validate(data, eba=True), "CSV-007")
         assert len(findings) == 1
         assert "too many entries" in findings[0].message
+
+    @pytest.mark.parametrize("missing", ["_EndRecData", "_ECD_SIZE", "_ECD_ENTRIES_TOTAL"])
+    def test_module_imports_without_private_zipfile_api(self, monkeypatch, missing):
+        monkeypatch.delattr(zipfile, missing)
+        saved = dict(_impl_registry)
+        try:
+            for key, func in list(_impl_registry.items()):
+                if func.__module__ == _MOD:
+                    del _impl_registry[key]
+            module = importlib.reload(sys.modules[_MOD])
+            assert callable(module.check_attachments_folder)
+        finally:
+            monkeypatch.undo()
+            _impl_registry.clear()
+            _impl_registry.update(saved)
+
+    @pytest.mark.parametrize("missing", ["_EndRecData", "_ECD_SIZE", "_ECD_ENTRIES_TOTAL"])
+    def test_missing_private_zipfile_api_degrades_gracefully(self, monkeypatch, missing):
+        # zipfile itself needs its private names, so the rule module sees a copy without one.
+        stub = types.SimpleNamespace(**{k: v for k, v in vars(zipfile).items() if k != missing})
+        monkeypatch.setattr(sys.modules[_MOD], "zipfile", stub)
+        data = _package_with(
+            {
+                "attachments/a.zip": _inner_zip(["ok.pdf"]),
+                "attachments/notes.pdf": b"%PDF",
+                "attachments/bad.xlsm": b"x",
+            }
+        )
+        results = _write_and_validate(data, eba=True)
+        messages = [f.message for f in _findings_for(results, "CSV-007")]
+        assert len(messages) == 2
+        assert any("a.zip" in m and "cannot be inspected safely" in m for m in messages)
+        assert any("bad.xlsm" in m for m in messages)
+        assert not any("notes.pdf" in m for m in messages)
+        # Other rules keep working.
+        assert _findings_for(results, "CSV-005") == []
+        assert _findings_for(results, "CSV-002") == []
+
+    def test_attached_zip_is_streamed_not_loaded_in_memory(self):
+        # 64 MB attachment: loading it whole would peak above its size.
+        inner_buf = io.BytesIO()
+        with zipfile.ZipFile(inner_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("big.csv", os.urandom(1 << 20) * 64)
+        inner = inner_buf.getvalue()
+        data = _package_with({"attachments/a.zip": inner})
+        tracemalloc.start()
+        try:
+            results = _write_and_validate(data, eba=True)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        assert _findings_for(results, "CSV-007") == []
+        assert peak < 40_000_000
