@@ -9,6 +9,7 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 ## [Unreleased]
 
 ### Added
+- **CSV-007: the `attachments` folder of an xBRL-CSV package MUST follow the EBA rules** (EBA Filing Rules v5.10, Examples › xBRL-CSV reports › 3. attachments folder). With `eba=True`, it reports files that are not `.pdf`, `.xlsx`, `.csv` or `.zip`, sub-folders, and `.zip` attachments that are not valid ZIP files, are encrypted or contain anything other than `.pdf`, `.xlsx` or `.csv` files (inner entries are checked from the ZIP directory, never decompressed, and the attached `.zip` is read as a stream, never loaded whole in memory, and a `.zip` attachment with more than 10,000 entries or a central directory larger than 5,120,000 bytes is reported without being inspected). Files under `attachments/` are never validated as report tables, even inside `attachments/reports/` (#150).
 - **XML-027: a filing indicator MUST be present for each template of the module** (EBA Filing Rules v5.9, 1.6 (d)), the XML counterpart of CSV-034. XML-021 only required at least one indicator (#139).
 - **EBA-1.7.1: facts MUST belong to a template with a positive filing indicator** (EBA Filing Rules v5.9, 1.7.1), for XML reports. `xbridge validate` now reports facts that only belong to templates indicated as not reported, or without an indicator, which only the converter detected before. It also reports facts that match no template of the module. A fact also in a positively indicated template is allowed, as the EBA Advice says. For xBRL-CSV the rule is already covered by CSV-034 and CSV-049 (#139).
 - **EBA-2.26** warns when an XML or CSV report omits the generating software ID, version or creation date. The converter now writes these fields to `reports/report.json` (#141).
@@ -22,6 +23,8 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 - **EBA-ENTITY-001** accepts the legacy LEI scheme `http://standard.iso.org/iso/17442` (#138).
 
 ### Fixed
+- **CSV-005 accepts the optional `attachments/` folder** of the xBRL-CSV package (EBA Filing Rules v5.10) instead of reporting its files as extraneous. `Attachments/` and other folders are still reported (#150).
+- **The CSV to CSV conversion keeps the `attachments/` folder**: its files are copied into the converted package unchanged (sub-folders included) and are never converted as tables (#150).
 - **Converter: the filing indicator error counts all orphaned facts of a template**: when a template has several tables, `FilingIndicatorValueError.offending_value` and the message kept only the last table's count. They now give the number of distinct facts per template (#139).
 - **CSV-049 now treats a filing indicator reported as `0` as negative**: `FilingIndicators.csv` accepts the boolean values `1` and `0`, but only `false` made CSV-049 reject the data table of a non-reported template. Its EBA reference is now Examples › xBRL-CSV reports extra rules › 6 (#139).
 - **CSV-040** now reports invalid UTF-8 in `parameters.csv`, `FilingIndicators.csv` and `report.json` without interrupting validation. **CSV-012** now rejects a populated `documentInfo.taxonomy` in EBA reports. A flat ZIP whose only folder is `reports/` (no `META-INF`) is no longer mistaken for a package with a `reports/` root folder (#141).

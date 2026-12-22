@@ -332,6 +332,14 @@ class Converter:
                 zip_fl.write(file, arcname=f"{root}/META-INF/{file.name}")
             for file in report_dir.iterdir():
                 zip_fl.write(file, arcname=f"{root}/reports/{file.name}")
+            # The optional attachments folder is user content, not a table: it is carried
+            # over as it is, sub-folders included, so the conversion never drops files.
+            attachments_dir = temp_dir / "attachments"
+            if attachments_dir.is_dir():
+                for file in sorted(attachments_dir.rglob("*")):
+                    if file.is_file():
+                        relative = file.relative_to(temp_dir).as_posix()
+                        zip_fl.write(file, arcname=f"{root}/{relative}")
 
         rmtree(temp_dir)
 

@@ -12,6 +12,18 @@ from xbridge._input_safety import read_zip_entry
 if TYPE_CHECKING:
     from xbridge.validation._context import ValidationContext
 
+
+def in_attachments(ctx: "ValidationContext", entry: str) -> bool:
+    """True when a ZIP entry is under the package's ``attachments/`` folder.
+
+    Attachments are not part of the xBRL-CSV report (EBA Filing Rules v5.10), so rules that
+    walk the ZIP for report files must skip them, even if the path contains ``reports``.
+    """
+    prefix = ctx.zip_root_prefix
+    logical = entry[len(prefix) :] if prefix and entry.startswith(prefix) else entry
+    return logical.startswith("attachments/")
+
+
 # ---------------------------------------------------------------------------
 # Namespace URIs
 # ---------------------------------------------------------------------------

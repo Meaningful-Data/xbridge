@@ -810,6 +810,16 @@
     "eba_ref": null
   },
   {
+    "code": "CSV-007",
+    "message": "Files in the attachments folder MUST follow the EBA rules: {detail}",
+    "severity": "ERROR",
+    "xml": false,
+    "csv": true,
+    "eba": true,
+    "post_conversion": false,
+    "eba_ref": "Examples › xBRL-CSV reports › 3. attachments folder"
+  },
+  {
     "code": "CSV-010",
     "message": "report.json MUST be valid JSON: {detail}",
     "severity": "ERROR",
