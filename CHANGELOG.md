@@ -51,6 +51,7 @@ Any change to the bundled EBA taxonomy increases the minor version (see [CONTRIB
 
 ### Security
 - **certifi 2026.11.20** in the lock file (docs dependency group only), fixing the bundled emSign root CAs whose intermediate CA keys were compromised. The installed package is not affected (#132).
+- **docutils 0.23.2** in the lock file (docs dependency group only), fixing CVE-2026-144963 and CVE-2026-144966. It requires `sphinx` 9.2.0 and `sphinx-rtd-theme` 3.1.1, so building the documentation now needs Python 3.13 or higher. The installed package is not affected (#154).
 
 ## [2.3.0] - 2026-11-17
 

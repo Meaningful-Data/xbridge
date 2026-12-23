@@ -201,6 +201,8 @@ def test_convert_instance_creates_output_file(tmp_path):
 
 ### Building Documentation Locally
 
+Building the documentation requires Python 3.13 or higher (`poetry install --with docs` skips Sphinx on older versions).
+
 ```bash
 cd docs
 sphinx-build -b html . _build
