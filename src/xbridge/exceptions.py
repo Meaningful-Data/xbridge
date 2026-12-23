@@ -118,3 +118,20 @@ class UnsafeInputError(ValueError):
 
     Nothing in the file is read past the point where the problem is found.
     """
+
+
+class AttachmentError(ValueError):
+    """Raised when the files to attach to an xBRL-CSV package are not valid.
+
+    The message lists every problem found: a path that does not exist or is not a regular
+    file, an extension other than ``.pdf``, ``.xlsx``, ``.csv`` or ``.zip``, a duplicate file
+    name, or a ``.zip`` that breaks the EBA Filing Rules.  It is raised before anything is
+    written, so no package is left behind.
+
+    Attributes:
+        problems: One message per problem found.
+    """
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__("Invalid attachments: " + "; ".join(problems))
+        self.problems = problems

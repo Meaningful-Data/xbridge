@@ -7,17 +7,19 @@ from __future__ import annotations
 import csv
 import json
 import warnings
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from shutil import rmtree
 from tempfile import TemporaryDirectory
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple, Union
 from zipfile import ZipFile
 
 import pandas as pd
 
 from xbridge import __version__
+from xbridge._attachments import ATTACHMENTS_FOLDER, validate_attachments
 from xbridge.exceptions import (
     DecimalValueError,
     FactReconciliationError,
@@ -48,6 +50,23 @@ with open(INDEX_FILE, "r", encoding="utf-8") as fl:
 # instances are xBRL-XML, so "INF" is canonicalised to "#none" on the way out.
 XML_INFINITE_DECIMALS = "INF"
 CSV_INFINITE_DECIMALS = "#none"
+
+
+@contextmanager
+def _atomic_zip(zip_file_path: Path) -> Iterator[ZipFile]:
+    """Write a ZIP under a temporary name and move it to its final path only when complete.
+
+    If anything fails part-way no partial package is left, and a file that already existed at
+    the final path is not touched.
+    """
+    partial = zip_file_path.with_name(zip_file_path.name + ".part")
+    try:
+        with ZipFile(partial, "w") as zip_fl:
+            yield zip_fl
+        partial.replace(zip_file_path)
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
 
 
 @dataclass
@@ -176,8 +195,18 @@ class Converter:
         headers_as_datapoints: bool = False,
         validate_filing_indicators: bool = True,
         strict_validation: bool = False,
+        attachments: Optional[Iterable[Union[str, Path]]] = None,
     ) -> Path:
-        """Convert the ``XML Instance`` to a CSV file or between CSV formats"""
+        """Convert the ``XML Instance`` to a CSV file or between CSV formats
+
+        :param attachments: Files to add to the ``attachments`` folder of the package (EBA
+            Filing Rules v5.10): only ``.pdf``, ``.xlsx``, ``.csv`` and ``.zip`` files with
+            distinct names, and ``.zip`` files holding only ``.pdf``, ``.xlsx`` or ``.csv``
+            files, unencrypted and without nested ZIPs. A CSV instance keeps the attachments
+            it already has.
+
+        :raises AttachmentError: If any attachment is not valid. Nothing is written.
+        """
         if not output_path:
             raise ValueError("Output path not provided")
 
@@ -191,12 +220,16 @@ class Converter:
 
         if isinstance(self.instance, XmlInstance):
             return self.convert_xml(
-                output_path, headers_as_datapoints, validate_filing_indicators, strict_validation
+                output_path,
+                headers_as_datapoints,
+                validate_filing_indicators,
+                strict_validation,
+                attachments,
             )
         elif isinstance(self.instance, CsvInstance):
             if self.module.architecture != "headers":
                 raise ValueError("Cannot convert CSV instance with non-headers architecture")
-            return self.convert_csv(output_path)
+            return self.convert_csv(output_path, attachments)
         else:
             raise ValueError("Invalid instance type")
 
@@ -206,7 +239,11 @@ class Converter:
         headers_as_datapoints: bool = False,
         validate_filing_indicators: bool = True,
         strict_validation: bool = True,
+        attachments: Optional[Iterable[Union[str, Path]]] = None,
     ) -> Path:
+        # Validated first: an invalid attachment must not leave anything behind.
+        checked_attachments = validate_attachments(attachments or ())
+
         module_filind_codes = [table.filing_indicator_code for table in self.module.tables]
 
         filing_indicator_codes = (
@@ -264,17 +301,41 @@ class Converter:
 
         zip_file_path = output_path / file_name
 
-        with ZipFile(zip_file_path, "w") as zip_fl:
+        with _atomic_zip(zip_file_path) as zip_fl:
             for file in meta_inf_dir.iterdir():
                 zip_fl.write(file, arcname=f"{instance_path_stem}/META-INF/{file.name}")
             for file in report_dir.iterdir():
                 zip_fl.write(file, arcname=f"{instance_path_stem}/reports/{file.name}")
+            self._write_attachments(zip_fl, instance_path_stem, checked_attachments)
 
         temp_dir.cleanup()
 
         return zip_file_path
 
-    def convert_csv(self, output_path: Path) -> Path:
+    @staticmethod
+    def _write_attachments(zip_fl: ZipFile, root: str, attachments: List[Tuple[Path, str]]) -> None:
+        """Add the validated attachments to ``<root>/attachments/`` of the package."""
+        for path, name in attachments:
+            zip_fl.write(path, arcname=f"{root}/{ATTACHMENTS_FOLDER}/{name}")
+
+    def convert_csv(
+        self,
+        output_path: Path,
+        attachments: Optional[Iterable[Union[str, Path]]] = None,
+    ) -> Path:
+        temp_dir = self.instance.temp_dir_path
+        if temp_dir is None:
+            raise ValueError("CSV instance has no temp dir path")
+
+        # Validated first: an invalid attachment must not leave anything behind. The files
+        # the input package already has in its attachments folder are kept, so the new ones
+        # must not clash with them.
+        existing_dir = temp_dir / ATTACHMENTS_FOLDER
+        existing_names = (
+            [f.name for f in existing_dir.iterdir() if f.is_file()] if existing_dir.is_dir() else []
+        )
+        checked_attachments = validate_attachments(attachments or (), existing_names)
+
         for table_file in self.instance.table_files:
             table_url = table_file.name
             for table in self.module.tables:
@@ -318,16 +379,12 @@ class Converter:
         file_name = self.instance.path.name
         zip_file_path = output_path / file_name
 
-        root = self.instance._root_folder
-
-        temp_dir = self.instance.temp_dir_path
-        if temp_dir is None:
-            raise ValueError("CSV instance has no temp dir path")
+        root = self.instance._root_folder or self.instance.path.stem
 
         meta_inf_dir = temp_dir / "META-INF"
         report_dir = temp_dir / "reports"
 
-        with ZipFile(zip_file_path, "w") as zip_fl:
+        with _atomic_zip(zip_file_path) as zip_fl:
             for file in meta_inf_dir.iterdir():
                 zip_fl.write(file, arcname=f"{root}/META-INF/{file.name}")
             for file in report_dir.iterdir():
@@ -340,6 +397,7 @@ class Converter:
                     if file.is_file():
                         relative = file.relative_to(temp_dir).as_posix()
                         zip_fl.write(file, arcname=f"{root}/{relative}")
+            self._write_attachments(zip_fl, root, checked_attachments)
 
         rmtree(temp_dir)
 

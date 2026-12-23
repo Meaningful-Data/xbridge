@@ -20,6 +20,7 @@ from xbridge.validation._models import Severity
 from xbridge.validation._registry import _impl_registry
 
 _MOD = "xbridge.validation.rules.csv_package"
+_ATT_MOD = "xbridge._attachments"
 
 _EXPECTED_DOC_TYPE = "https://xbrl.org/report-package/2023"
 
@@ -778,6 +779,8 @@ class TestAttachmentsFolder:
             for key, func in list(_impl_registry.items()):
                 if func.__module__ == _MOD:
                     del _impl_registry[key]
+            attachments = importlib.reload(sys.modules[_ATT_MOD])
+            assert callable(attachments.inspect_attached_zip)
             module = importlib.reload(sys.modules[_MOD])
             assert callable(module.check_attachments_folder)
         finally:
@@ -789,7 +792,7 @@ class TestAttachmentsFolder:
     def test_missing_private_zipfile_api_degrades_gracefully(self, monkeypatch, missing):
         # zipfile itself needs its private names, so the rule module sees a copy without one.
         stub = types.SimpleNamespace(**{k: v for k, v in vars(zipfile).items() if k != missing})
-        monkeypatch.setattr(sys.modules[_MOD], "zipfile", stub)
+        monkeypatch.setattr(sys.modules[_ATT_MOD], "zipfile", stub)
         data = _package_with(
             {
                 "attachments/a.zip": _inner_zip(["ok.pdf"]),

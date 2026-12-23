@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional, Union
+from typing import Iterable, Optional, Union
 
 from xbridge.converter import Converter
 from xbridge.exceptions import ValidationError
@@ -18,6 +18,7 @@ def convert_instance(
     strict_validation: bool = True,
     validate: bool = False,
     eba: bool = False,
+    attachments: Optional[Iterable[Union[str, Path]]] = None,
 ) -> Path:
     """
     Convert one single instance of XBRL-XML file to a CSV file
@@ -44,9 +45,17 @@ def convert_instance(
     :param eba: If True, enable EBA-specific validation rules.  Only used when
         *validate* is True.  Default is False.
 
+    :param attachments: Files to add to the ``attachments`` folder of the package (EBA Filing
+        Rules v5.10): only ``.pdf``, ``.xlsx``, ``.csv`` and ``.zip`` files, with distinct
+        names (compared ignoring case); a ``.zip`` may only hold ``.pdf``, ``.xlsx`` or ``.csv``
+        files, unencrypted and without nested ZIPs. When converting a CSV package, the
+        attachments it already has are kept. Default is None (no attachments).
+
     :return: Converted CSV file.
 
     :raises ValidationError: When *validate* is True and validation finds errors.
+
+    :raises AttachmentError: When an attachment is not valid; no package is written.
 
     """
     if validate:
@@ -65,6 +74,7 @@ def convert_instance(
         headers_as_datapoints,
         validate_filing_indicators,
         strict_validation,
+        attachments,
     )
 
     if validate:

@@ -115,6 +115,12 @@ Convert multiple files in a directory:
 Parameters
 ----------
 
+Adding attachments:
+
+.. code-block:: python
+
+    convert_instance("report.xbrl", "out/", attachments=["explanations.pdf", "detail.xlsx"])
+
 :param instance_path: Path to the XBRL-XML instance file. Accepts ``str`` or ``pathlib.Path``.
 
 :param output_path: Directory where the converted CSV files will be saved. If ``None``, uses the current directory. Accepts ``str``, ``pathlib.Path``, or ``None``.
@@ -125,10 +131,13 @@ Parameters
 
 :param strict_validation: If ``True``, raises an error when facts are lost — orphaned facts (``FilingIndicatorValueError``) or, from the fact reconciliation census, facts matching no table / elements not recognised as facts (``FactReconciliationError``). If ``False``, emits a warning and continues. Only relevant when ``validate_filing_indicators=True``. Default is ``True``.
 
+:param attachments: Files to add to the ``attachments/`` folder of the package (EBA Filing Rules v5.10, Examples > xBRL-CSV reports > 3. attachments folder). An iterable of ``str`` or ``pathlib.Path``. Only ``.pdf``, ``.xlsx``, ``.csv`` and ``.zip`` files are accepted, with distinct names (compared ignoring case); a ``.zip`` may only hold ``.pdf``, ``.xlsx`` or ``.csv`` files, unencrypted and without nested ZIPs. Each file is copied to ``<root>/attachments/<file name>``. When the input is a CSV package, its own attachments are kept and a new one whose name clashes with one of them is rejected. Default is ``None`` (no attachments; the output is unchanged).
+
 :return: ``pathlib.Path`` object pointing to the generated ZIP file containing XBRL-CSV output.
 
 :raises FileNotFoundError: If the instance file doesn't exist.
 :raises ValueError: If validation fails and ``strict_validation=True`` (``FilingIndicatorValueError`` and ``FactReconciliationError`` are ``ValueError`` subclasses).
+:raises xbridge.exceptions.AttachmentError: If an attachment is not valid (missing file, extension not allowed, duplicate name, or a ``.zip`` that breaks the rules above). The message lists every problem. It is raised before anything is converted, so no package is written; it is a ``ValueError`` subclass.
 :raises xbridge.exceptions.UnsafeInputError: If a ``.zip`` input could harm the reader (ZIP bomb, more than 2 GiB uncompressed in total, too many entries, encrypted entry, symbolic link, unsafe path, unusual compression method). Raised before anything is extracted; also a ``ValueError`` subclass.
 :raises Exception: For other conversion errors (malformed XML, taxonomy issues, etc.).
 
