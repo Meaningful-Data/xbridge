@@ -39,6 +39,9 @@ Arguments
 ``--eba``
     Enable EBA-specific validation rules (entity format, decimal precision, currency checks, etc.). Only applies when ``--validate`` is also set. Default is False.
 
+``--attachment PATH``
+    Add a file to the ``attachments/`` folder of the package (EBA Filing Rules v5.10). Can be repeated. Only ``.pdf``, ``.xlsx``, ``.csv`` and ``.zip`` files with distinct names are accepted, and a ``.zip`` may only hold ``.pdf``, ``.xlsx`` or ``.csv`` files, unencrypted and without nested ZIPs. If any attachment is not valid, nothing is written, the problems are printed to stderr and the exit code is 1.
+
 ``-h, --help``
     Show help message and exit.
 
@@ -89,6 +92,12 @@ Validate with EBA-specific rules:
 .. code-block:: bash
 
     xbridge instance.xbrl --validate --eba
+
+Add attachments to the package:
+
+.. code-block:: bash
+
+    xbridge report.xbrl --output-path out/ --attachment explanations.pdf --attachment detail.xlsx
 
 Batch processing with shell:
 

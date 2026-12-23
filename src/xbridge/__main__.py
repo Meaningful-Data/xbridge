@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from xbridge.api import convert_instance
-from xbridge.exceptions import ValidationError
+from xbridge.exceptions import AttachmentError, ValidationError
 
 
 def _convert_main() -> None:
@@ -64,6 +64,17 @@ def _convert_main() -> None:
         help="Enable EBA-specific validation rules (only applies with --validate)",
     )
 
+    parser.add_argument(
+        "--attachment",
+        action="append",
+        default=None,
+        metavar="PATH",
+        help=(
+            "File to add to the attachments folder of the package (.pdf, .xlsx, .csv or "
+            ".zip); can be repeated"
+        ),
+    )
+
     args = parser.parse_args()
 
     # Determine output path
@@ -94,6 +105,7 @@ def _convert_main() -> None:
             strict_validation=args.strict_validation,
             validate=args.validate,
             eba=args.eba,
+            attachments=args.attachment,
         )
         if args.validate:
             print("Pre-conversion validation passed.")
@@ -101,6 +113,9 @@ def _convert_main() -> None:
             print("Post-conversion validation passed.")
         else:
             print(f"Conversion successful: {result_path}")
+    except AttachmentError as ae:
+        print(f"Error: {ae} (nothing was written)", file=sys.stderr)
+        sys.exit(1)
     except ValidationError as ve:
         results = ve.results
         error_count = 0
