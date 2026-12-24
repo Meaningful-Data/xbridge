@@ -11,3 +11,8 @@
     - Ensure all tests pass.
     - Create a commit message and release notes, following best practices.
     - But please don't commit, I want to review everything
+
+## Dependency Ranges
+
+- The minimum version of a dependency in `pyproject.toml` is the lowest one xbridge works with, not the latest release nor the lowest one without known vulnerabilities.
+- Security updates go in `poetry.lock`. Dependabot only changes the lock file (`versioning-strategy: lockfile-only`); do not raise a minimum to resolve an alert.
